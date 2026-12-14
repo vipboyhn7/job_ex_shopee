@@ -39,7 +39,7 @@ public class Application {
                         if (!context.getBean(Reports.class).run(null, null))
                             throw new IllegalStateException("Đã có lượt chạy khác.");
                     }
-                    case "deliver" -> context.getBean(Telegram.class).deliver(true);
+                    case "deliver" -> context.getBean(Notifications.class).deliver(true);
                     case "import-sqlite" -> context.getBean(LegacyImport.class).execute();
                     default -> throw new IllegalArgumentException("Lệnh hợp lệ gồm auth, run, deliver, import-sqlite.");
                 }

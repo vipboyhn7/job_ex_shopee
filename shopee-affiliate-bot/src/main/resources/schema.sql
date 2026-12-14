@@ -27,3 +27,13 @@ CREATE TABLE IF NOT EXISTS deliveries (
   sent_at bigint, last_error text
 );
 CREATE INDEX IF NOT EXISTS pending ON deliveries(run_id,id) WHERE sent_at IS NULL;
+ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS channel text NOT NULL DEFAULT 'telegram';
+ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS target text NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS pending_by_channel ON deliveries(channel,id) WHERE sent_at IS NULL;
+CREATE TABLE IF NOT EXISTS notification_channels (
+  channel text PRIMARY KEY,
+  enabled boolean NOT NULL,
+  recipient text NOT NULL,
+  page_id text NOT NULL,
+  encrypted_token bytea
+);

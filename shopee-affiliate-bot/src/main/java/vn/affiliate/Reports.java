@@ -17,14 +17,14 @@ class Reports {
     private final JdbcTemplate db;
     private final TransactionTemplate tx;
     private final Shopee shopee;
-    private final Telegram telegram;
+    private final Notifications notifications;
 
-    Reports(Settings c, JdbcTemplate db, TransactionTemplate tx, Shopee shopee, Telegram telegram) {
+    Reports(Settings c, JdbcTemplate db, TransactionTemplate tx, Shopee shopee, Notifications notifications) {
         this.c=c;
         this.db=db;
         this.tx=tx;
         this.shopee=shopee;
-        this.telegram=telegram;
+        this.notifications=notifications;
     }
 
     boolean ready() {
@@ -46,7 +46,7 @@ class Reports {
                 }
             }
         }));
-        if (ran) telegram.deliver(false);
+        if (ran) notifications.deliver(false);
         return ran;
     }
 
@@ -84,7 +84,8 @@ class Reports {
                 "Không lấy được báo cáo ("+cause.getClass().getSimpleName()+"). Kiểm tra cấu hình và phiên Shopee.";
             tx.executeWithoutResult(status -> {
                 db.update("UPDATE runs SET status='failed',error=?,finished_at=? WHERE id=?",reason,System.currentTimeMillis(),id);
-                if (telegram.configured()) enqueue(id,"text",cause instanceof Shopee.LoginRequired ? reason : "Không tạo được báo cáo Shopee. Xem lịch sử chạy.");
+                notifications.enqueue(id,"text",cause instanceof Shopee.LoginRequired ? reason
+                    : "Không tạo được báo cáo Shopee. Xem lịch sử chạy.",false);
             });
             throw new IllegalStateException(reason);
         }
@@ -109,12 +110,8 @@ class Reports {
         }
         db.update("UPDATE runs SET status='succeeded',finished_at=?,source=?,order_count=?,new_order_count=? WHERE id=?",
             System.currentTimeMillis(),report.source(),report.orders().size(),fresh,id);
-        enqueue(id,"text",summary(report,fresh,now));
-        for (Path file : files) enqueue(id,"document",file.getFileName().toString());
-    }
-
-    private void enqueue(String run, String kind, String content) {
-        db.update("INSERT INTO deliveries(run_id,kind,content) VALUES (?,?,?)",run,kind,content);
+        notifications.enqueue(id,"text",summary(report,fresh,now),true);
+        for (Path file : files) notifications.enqueue(id,"document",file.getFileName().toString(),true);
     }
     String summary(Report report, int fresh, long now) {
         var orders = report.orders();

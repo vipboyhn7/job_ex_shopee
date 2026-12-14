@@ -58,7 +58,7 @@ class DatabaseTest {
             });
             migrate.run();
             assertThrows(IllegalStateException.class,migrate::run);
-            var telegram = new Telegram(c,db,tx);
+            var telegram = new Notifications(c,db,tx,new NotificationSettings(c,db),RestClient.create());
             var reports = new Reports(c,db,tx,new Shopee(c) {
                 @Override Report fetch() {
                     return new Report("api",List.of(new Order("old","done",null,null),
@@ -77,7 +77,7 @@ class DatabaseTest {
             var builder = RestClient.builder();
             var mock = MockRestServiceServer.bindTo(builder).build();
             var testConfig = new Settings(Map.of("TELEGRAM_BOT_TOKEN","123:local","TELEGRAM_CHAT_ID","100","BOT_DATA_DIR",dir.toString()));
-            var sender = new Telegram(testConfig,db,tx,builder.build());
+            var sender = new Notifications(testConfig,db,tx,new NotificationSettings(testConfig,db),builder.build());
             String telegramUrl = "https://api.telegram.org/bot123:local/";
             mock.expect(requestTo(telegramUrl+"sendMessage")).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS)
                 .contentType(MediaType.APPLICATION_JSON).body("{\"ok\":false,\"error_code\":429,\"parameters\":{\"retry_after\":120}}"));
@@ -116,6 +116,41 @@ class DatabaseTest {
                     }
                 } finally { planner.stop(); }
             }
+
+            var channelConfig = new Settings(Map.of("SESSION_ENCRYPTION_KEY","a".repeat(64),"BOT_DATA_DIR",dir.toString()));
+            var channels = new NotificationSettings(channelConfig,db);
+            var zalo = NotificationSettings.Channel.zalo;
+            var messenger = NotificationSettings.Channel.messenger;
+            var telegramChannel = NotificationSettings.Channel.telegram;
+            channels.save(zalo,true,"local-chat","","123:local-zalo");
+            channels.save(zalo,true,"local-chat","","");
+            var savedToken = db.queryForObject("SELECT encrypted_token FROM notification_channels WHERE channel='zalo'",byte[].class);
+            assertFalse(new String(savedToken,java.nio.charset.StandardCharsets.UTF_8).contains("123:local-zalo"));
+            assertEquals("123:local-zalo",channels.destination(zalo).token());
+            channels.save(telegramChannel,true,"100","","123:local");
+            channels.save(messenger,true,"789","456","localMessenger");
+            var channelBuilder = RestClient.builder();
+            var channelMock = MockRestServiceServer.bindTo(channelBuilder).build();
+            var notifications = new Notifications(channelConfig,db,tx,channels,channelBuilder.build());
+            String runId = "channels";
+            db.update("INSERT INTO runs(id,started_at,status) VALUES (?,0,'succeeded')",runId);
+            notifications.enqueue(runId,"text","summary",true);
+            notifications.enqueue(runId,"document","fixture.csv",true);
+            Files.writeString(dir.resolve("reports/fixture.csv"),"id\n");
+            assertEquals(5,db.queryForObject("SELECT count(*) FROM deliveries WHERE run_id=?",Integer.class,runId));
+            channelMock.expect(requestTo(telegramUrl+"sendMessage")).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS)
+                .contentType(MediaType.APPLICATION_JSON).body("{\"ok\":false,\"error_code\":429}"));
+            channelMock.expect(requestTo("https://bot-api.zaloplatforms.com/bot123:local-zalo/sendMessage"))
+                .andRespond(withSuccess("{\"ok\":true}",MediaType.APPLICATION_JSON));
+            channelMock.expect(requestTo("https://bot-api.zaloplatforms.com/bot123:local-zalo/sendFile"))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.MULTIPART_FORM_DATA))
+                .andRespond(withSuccess("{\"ok\":true}",MediaType.APPLICATION_JSON));
+            channelMock.expect(requestTo("https://graph.facebook.com/v27.0/456/messages"))
+                .andExpect(header(HttpHeaders.AUTHORIZATION,"Bearer localMessenger"))
+                .andRespond(withSuccess("{\"message_id\":\"mock\"}",MediaType.APPLICATION_JSON));
+            notifications.deliver(false);
+            channelMock.verify();
+            assertEquals(3,db.queryForObject("SELECT count(*) FROM deliveries WHERE run_id=? AND sent_at IS NOT NULL",Integer.class,runId));
         } finally { root.execute("DROP SCHEMA "+schema+" CASCADE"); }
     }
 }

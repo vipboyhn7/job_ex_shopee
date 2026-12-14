@@ -14,15 +14,15 @@
 <div><h1>Lịch chạy báo cáo</h1>
 <p class="muted"><span th:text="${zone}"></span> · <span th:text="${format}"></span></p></div>
 <div class="actions">
+<a class="btn outline" th:href="@{/notifications}">Kênh thông báo</a>
 <form th:action="@{/run}" method="post"><button class="btn outline" th:disabled="${!ready or busy}" th:text="${busy ? 'Đang chạy…' : 'Chạy ngay'}"></button></form>
 <button class="btn primary" id="add">+ Thêm lịch</button></div>
 </div>
 <p role="status" class="notice" th:if="${message}" th:text="${message}"></p>
 <p role="alert" class="notice error" th:if="${error}" th:text="${error}"></p>
-<div class="setup" th:unless="${ready and telegram}">
-<details><summary th:text="${ready ? 'Chưa kết nối Telegram' : 'Đăng nhập Shopee để bắt đầu lấy báo cáo'}"></summary>
-<p th:unless="${ready}">Chạy <code>./login.sh</code> trên máy tính, đăng nhập trong Chromium rồi nhấn Enter trong terminal. Tải lại trang khi hoàn tất.</p>
-<p th:unless="${telegram}">Điền <code>TELEGRAM_BOT_TOKEN</code> và <code>TELEGRAM_CHAT_ID</code> trong <code>.env</code> rồi khởi động lại bot. Báo cáo sẽ được giữ trong hàng đợi đến khi kết nối.</p>
+<div class="setup" th:unless="${ready}">
+<details><summary>Đăng nhập Shopee để bắt đầu lấy báo cáo</summary>
+<p>Chạy <code>./login.sh</code> trên máy tính, đăng nhập trong Chromium rồi nhấn Enter trong terminal. Tải lại trang khi hoàn tất.</p>
 </details></div>
 <section>
 <div class="bar heading"><h2>Khung giờ</h2><span class="muted" th:text="|${active} lịch đang bật|"></span></div>
@@ -43,7 +43,7 @@
 </article></div></section>
 <section id="history" th:attr="data-busy=${busy}">
 <div class="bar heading"><h2>Lịch sử chạy</h2><a class="btn plain" href="/#history">Làm mới</a></div>
-<p class="muted" th:if="${pending > 0}" th:text="|${pending} mục đang chờ gửi Telegram|"></p>
+<p class="muted" th:if="${pending > 0}" th:text="|${pending} mục đang chờ gửi thông báo|"></p>
 <div class="panel">
 <div th:if="${runs.empty}" class="empty"><strong>Chưa có lượt chạy</strong><p>Kết quả và tệp báo cáo sẽ xuất hiện ở đây.</p></div>
 <article class="run" th:each="r : ${runs}">

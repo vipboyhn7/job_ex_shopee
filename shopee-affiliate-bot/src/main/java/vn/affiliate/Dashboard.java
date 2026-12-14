@@ -25,14 +25,14 @@ class Dashboard {
     private final JdbcTemplate db;
     private final Planner planner;
     private final Reports reports;
-    private final Telegram telegram;
+    private final NotificationSettings notificationSettings;
     private final Settings c;
 
-    Dashboard(JdbcTemplate db, Planner planner, Reports reports, Telegram telegram, Settings c) {
+    Dashboard(JdbcTemplate db, Planner planner, Reports reports, NotificationSettings notificationSettings, Settings c) {
         this.db=db;
         this.planner=planner;
         this.reports=reports;
-        this.telegram=telegram;
+        this.notificationSettings=notificationSettings;
         this.c=c;
     }
     @Bean
@@ -59,12 +59,11 @@ class Dashboard {
         model.addAttribute("active",schedules.stream().filter(Schedule::enabled).count());
         model.addAttribute("ready",reports.ready());
         model.addAttribute("busy",planner.busy());
-        model.addAttribute("telegram",telegram.configured());
         model.addAttribute("zone",c.zone().getId());
         model.addAttribute("format",c.format().equals("both") ? "CSV + Excel" : c.format().toUpperCase(Locale.ROOT));
         model.addAttribute("pending",db.queryForObject("SELECT count(*) FROM deliveries WHERE sent_at IS NULL",Long.class));
         var runs = db.queryForList("""
-            SELECT r.*, (SELECT string_agg(content,',' ORDER BY id) FROM deliveries
+            SELECT r.*, (SELECT string_agg(DISTINCT content,',' ORDER BY content) FROM deliveries
               WHERE run_id=r.id AND kind='document') AS files FROM runs r ORDER BY started_at DESC LIMIT 30
             """);
         var states = Map.of("running","Đang chạy","succeeded","Thành công","failed","Thất bại","cancelled","Đã hủy","abandoned","Gián đoạn");
@@ -75,6 +74,26 @@ class Dashboard {
         }
         model.addAttribute("runs",runs);
         return "dashboard";
+    }
+    @GetMapping("/notifications")
+    String notifications(Model model) {
+        model.addAttribute("channels",notificationSettings.views());
+        return "notifications";
+    }
+
+    @PostMapping("/notifications/{channel}")
+    String saveNotification(@PathVariable NotificationSettings.Channel channel,
+                            @RequestParam(defaultValue="false") boolean enabled,
+                            @RequestParam(defaultValue="") String recipient,
+                            @RequestParam(defaultValue="") String pageId,
+                            @RequestParam(defaultValue="") String token, RedirectAttributes flash) {
+        try {
+            notificationSettings.save(channel,enabled,recipient,pageId,token);
+            flash.addFlashAttribute("message","Đã lưu cấu hình " + channel.label + ".");
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            flash.addFlashAttribute("error",e.getMessage());
+        }
+        return "redirect:/notifications";
     }
     @PostMapping("/save")
     String save(@RequestParam String name, @RequestParam String cron, @RequestParam int jitter,

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Kênh thông báo · Shopee Affiliate</title>
+  <link rel="stylesheet" href="/webjars/bootstrap/5.3.8/css/bootstrap.min.css">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="brand"><span class="mark">S</span> Shopee Affiliate</div>
+  <form th:action="@{/logout}" method="post"><button class="btn plain">Đăng xuất</button></form>
+</div></header>
+<main class="wrap">
+  <div class="bar intro">
+    <div><h1>Kênh thông báo</h1><p class="muted">Bật các kênh bạn muốn dùng để nhận báo cáo Shopee.</p></div>
+    <a class="btn outline" th:href="@{/}">← Lịch chạy</a>
+  </div>
+  <p role="status" class="notice" th:if="${message}" th:text="${message}"></p>
+  <p role="alert" class="notice error" th:if="${error}" th:text="${error}"></p>
+  <section class="channels" aria-label="Cấu hình kênh">
+    <article class="panel channel" th:each="channel : ${channels}" th:id="${channel.id}">
+      <div class="bar">
+        <h2 th:text="${channel.label}"></h2>
+        <span class="state" th:classappend="${channel.enabled ? 'succeeded' : 'muted'}"
+              th:text="${channel.enabled ? 'Đang bật' : 'Đang tắt'}"></span>
+      </div>
+      <p class="muted" th:text="${channel.id == 'messenger' ? 'Tóm tắt báo cáo · giới hạn gửi của Meta' : 'Tóm tắt và tệp CSV/XLSX'}"></p>
+      <details class="channel-guide">
+        <summary>Hướng dẫn kết nối</summary>
+        <ol th:if="${channel.id == 'telegram'}">
+          <li>Nhắn <code>/newbot</code> cho <a href="https://t.me/BotFather">@BotFather</a> và lấy Bot Token.</li>
+          <li>Mở bot mới, gửi <code>/start</code>. Lấy <code>message.chat.id</code> bằng <a href="https://core.telegram.org/bots/api#getupdates">getUpdates</a>.</li>
+        </ol>
+        <ol th:if="${channel.id == 'zalo'}">
+          <li>Mở Zalo Bot Manager trong Zalo, <a href="https://docs.zaloplatforms.com/docs/BOT/create_bot">tạo bot</a> và lấy Bot Token.</li>
+          <li>Nhắn vào bot hoặc nhóm có bot. Lấy <code>result.message.chat.id</code> bằng <a href="https://docs.zaloplatforms.com/docs/BOT/apis/getUpdates">getUpdates</a>.</li>
+        </ol>
+        <ol th:if="${channel.id == 'messenger'}">
+          <li><a href="https://developers.facebook.com/docs/messenger-platform/getting-started/quick-start">Kết nối ứng dụng Meta với Facebook Page</a> có quyền <code>pages_messaging</code>. Lấy ID Trang và Page Access Token.</li>
+          <li>Người nhận nhắn cho Page. Lấy PSID từ <code>sender.id</code> trong webhook Messenger.</li>
+          <li>Báo cáo tự động theo kết nối này chỉ gửi trong <a href="https://developers.facebook.com/docs/messenger-platform/send-messages/">24 giờ sau tương tác đủ điều kiện</a>.</li>
+        </ol>
+      </details>
+      <form th:action="@{/notifications/{id}(id=${channel.id})}" method="post" autocomplete="off">
+        <label th:if="${channel.id == 'messenger'}">ID Facebook Page
+          <input class="form-control" name="pageId" inputmode="numeric" maxlength="32" th:value="${channel.pageId}">
+        </label>
+        <label><span th:text="${channel.recipientLabel}"></span>
+          <input class="form-control" name="recipient" maxlength="128" th:value="${channel.recipient}">
+        </label>
+        <label><span th:text="${channel.tokenLabel}"></span>
+          <input class="form-control" name="token" type="password" autocomplete="new-password" maxlength="2048"
+                 th:placeholder="${channel.tokenSaved ? 'Để trống để giữ token' : 'Dán token tại đây'}">
+        </label>
+        <small th:if="${channel.fromEnv}">Đang dùng Telegram từ .env. Lưu để chuyển cấu hình vào giao diện.</small>
+        <label class="channel-switch"><input type="checkbox" class="form-check-input" name="enabled" value="true" th:checked="${channel.enabled}"> Bật gửi qua kênh này</label>
+        <button class="btn primary">Lưu cấu hình</button>
+      </form>
+    </article>
+  </section>
+  <p class="muted channel-security">Token đã lưu được mã hóa trên máy chủ. Khi truy cập từ máy khác, dùng HTTPS hoặc SSH tunnel.</p>
+</main>
+</body>
+</html>

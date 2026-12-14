@@ -70,3 +70,13 @@ dialog{padding:16px}
 small,.muted,.name{font-size:13px}
 }
 .setup code{color:#832b16} .days :focus-visible+span{box-shadow:inset 0 0 0 2px #173867}
+.channels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:16px}
+.channel{display:flex;flex-direction:column;gap:12px;align-items:stretch;padding:20px}
+.channel .state{white-space:nowrap}
+.channel-guide{border-bottom:1px solid var(--line);padding-bottom:12px;font-size:14px}
+.channel-guide ol{margin:8px 0 0;padding-left:20px}
+.channel-guide li+li{margin-top:6px}
+.channel-switch{display:flex;align-items:center;gap:8px;margin:16px 0}
+.channel-switch input{margin-top:0}
+.channel-security{margin-bottom:35px}
+@media(max-width:860px){.channels{grid-template-columns:minmax(0,1fr)}}

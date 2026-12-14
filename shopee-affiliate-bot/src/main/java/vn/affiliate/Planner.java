@@ -21,18 +21,18 @@ class Planner implements ApplicationRunner {
     private final JdbcTemplate db;
     private final Settings c;
     private final Reports reports;
-    private final Telegram telegram;
+    private final Notifications notifications;
     private final TransactionTemplate tx;
     private final ThreadPoolTaskScheduler timer = new ThreadPoolTaskScheduler();
     private final AtomicBoolean busy = new AtomicBoolean();
     private final Map<Schedule,ScheduledFuture<?>> jobs = new HashMap<>();
     private boolean closed;
 
-    Planner(JdbcTemplate db, Settings c, Reports reports, Telegram telegram, TransactionTemplate tx) {
+    Planner(JdbcTemplate db, Settings c, Reports reports, Notifications notifications, TransactionTemplate tx) {
         this.db=db;
         this.c=c;
         this.reports=reports;
-        this.telegram=telegram;
+        this.notifications=notifications;
         this.tx=tx;
     }
     public void run(ApplicationArguments args) {
@@ -51,7 +51,7 @@ class Planner implements ApplicationRunner {
         Duration interval = Duration.ofSeconds(c.number("SCHEDULE_POLL_SECONDS",15,1,3600));
         refresh();
         timer.scheduleWithFixedDelay(this::refresh,interval);
-        timer.scheduleWithFixedDelay(() -> telegram.deliver(false),interval);
+        timer.scheduleWithFixedDelay(() -> notifications.deliver(false),interval);
     }
     List<Schedule> all() {
         return db.query("SELECT * FROM schedules ORDER BY name",(rs,i) ->

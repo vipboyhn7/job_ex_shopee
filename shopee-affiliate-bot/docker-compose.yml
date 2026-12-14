@@ -11,12 +11,13 @@ services:
     volumes:
       - affiliate-postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d affiliate"]
+      test: [ "CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d affiliate" ]
       interval: 3s
       timeout: 3s
       retries: 15
   bot:
     image: error502nht/shopee-affiliate-bot:latest
+    build: .
     init: true
     restart: unless-stopped
     depends_on:

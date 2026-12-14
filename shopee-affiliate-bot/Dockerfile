@@ -3,6 +3,7 @@ WORKDIR /app
 COPY gradlew settings.gradle build.gradle ./
 COPY gradle ./gradle
 COPY src/main ./src/main
+ARG MAVEN_CENTRAL_MIRROR
 RUN --mount=type=cache,target=/root/.gradle ./gradlew --no-daemon bootJar \
     && java -Djarmode=tools -jar build/libs/bot.jar extract --destination runtime
 

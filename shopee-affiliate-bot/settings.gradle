@@ -1,1 +1,21 @@
+pluginManagement {
+    repositories {
+        def mirror = providers.environmentVariable('MAVEN_CENTRAL_MIRROR').orNull
+        if (mirror) {
+            maven { url = uri(mirror) }
+        }
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositories {
+        def mirror = providers.environmentVariable('MAVEN_CENTRAL_MIRROR').orNull
+        if (mirror) {
+            maven { url = uri(mirror) }
+        }
+        mavenCentral()
+    }
+}
+
 rootProject.name = 'shopee-affiliate-bot'

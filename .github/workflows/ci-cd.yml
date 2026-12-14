@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  MAVEN_CENTRAL_MIRROR: https://maven-central.storage-download.googleapis.com/maven2/
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -76,6 +79,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ./shopee-affiliate-bot
+          build-args: MAVEN_CENTRAL_MIRROR=${{ env.MAVEN_CENTRAL_MIRROR }}
           push: true
           tags: |
             ${{ env.IMAGE_NAME }}:latest

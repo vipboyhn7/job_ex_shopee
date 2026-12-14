@@ -1,20 +1,19 @@
-FROM mcr.microsoft.com/playwright:v1.66.0-noble AS build
+FROM eclipse-temurin:25-jdk-noble AS build
 WORKDIR /app
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends python3 make g++ \
-    && rm -rf /var/lib/apt/lists/*
-COPY package.json package-lock.json ./
-RUN npm ci
-COPY tsconfig.json ./
-COPY src ./src
-RUN npm run build && npm prune --omit=dev
+COPY gradlew settings.gradle build.gradle ./
+COPY gradle ./gradle
+COPY src/main ./src/main
+RUN --mount=type=cache,target=/root/.gradle ./gradlew --no-daemon bootJar \
+    && java -Djarmode=tools -jar build/libs/bot.jar extract --destination runtime
 
-FROM mcr.microsoft.com/playwright:v1.66.0-noble
-ENV NODE_ENV=production
+FROM eclipse-temurin:25-jre-noble
 WORKDIR /app
-RUN install -d -m 0700 -o pwuser -g pwuser /app/data
-COPY --from=build /app/package.json ./
-COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/dist ./dist
-USER pwuser
-CMD ["node", "dist/index.js"]
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
+    && useradd --create-home bot && install -d -m 0700 -o bot -g bot /app/data
+COPY --from=build /app/runtime/lib ./runtime/lib
+RUN java -cp 'runtime/lib/*' com.microsoft.playwright.CLI install --with-deps chromium \
+    && chmod -R a+rX /ms-playwright && rm -rf /var/lib/apt/lists/*
+COPY --from=build /app/runtime/bot.jar ./runtime/bot.jar
+USER bot
+ENTRYPOINT ["java","-jar","runtime/bot.jar"]

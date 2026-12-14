@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lịch chạy · Shopee Affiliate</title>
+<link rel="stylesheet" href="/webjars/bootstrap/5.3.8/css/bootstrap.min.css"><link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script></head>
+<body>
+<header><div class="wrap bar">
+<div class="brand"><span class="mark">S</span> Shopee Affiliate</div>
+<form th:action="@{/logout}" method="post"><button class="btn plain">Đăng xuất</button></form>
+</div></header>
+<main class="wrap">
+<div class="bar intro">
+<div><h1>Lịch chạy báo cáo</h1>
+<p class="muted"><span th:text="${zone}"></span> · <span th:text="${format}"></span></p></div>
+<div class="actions">
+<form th:action="@{/run}" method="post"><button class="btn outline" th:disabled="${!ready or busy}" th:text="${busy ? 'Đang chạy…' : 'Chạy ngay'}"></button></form>
+<button class="btn primary" id="add">+ Thêm lịch</button></div>
+</div>
+<p role="status" class="notice" th:if="${message}" th:text="${message}"></p>
+<p role="alert" class="notice error" th:if="${error}" th:text="${error}"></p>
+<div class="setup" th:unless="${ready and telegram}">
+<details><summary th:text="${ready ? 'Chưa kết nối Telegram' : 'Đăng nhập Shopee để bắt đầu lấy báo cáo'}"></summary>
+<p th:unless="${ready}">Chạy <code>./login.sh</code> trên máy tính, đăng nhập trong Chromium rồi nhấn Enter trong terminal. Tải lại trang khi hoàn tất.</p>
+<p th:unless="${telegram}">Điền <code>TELEGRAM_BOT_TOKEN</code> và <code>TELEGRAM_CHAT_ID</code> trong <code>.env</code> rồi khởi động lại bot. Báo cáo sẽ được giữ trong hàng đợi đến khi kết nối.</p>
+</details></div>
+<section>
+<div class="bar heading"><h2>Khung giờ</h2><span class="muted" th:text="|${active} lịch đang bật|"></span></div>
+<div class="panel">
+<p class="empty" th:if="${schedules.empty}">Chưa có lịch. Chọn “Thêm lịch” để đặt giờ chạy.</p>
+<article th:each="s : ${schedules}" class="schedule">
+<div><div class="name"><span class="dot" th:classappend="${s.enabled ? 'on' : ''}"></span><span th:text="${s.name}"></span></div>
+<strong class="time" th:text="${s.label()}"></strong></div>
+<div><small th:text="${s.enabled ? 'Lần kế tiếp' : 'Trạng thái'}"></small>
+<div th:text="${s.nextTime()}"></div>
+<small th:if="${s.jitter > 0 and s.enabled}" th:text="|Trễ tối đa ${s.jitter} giây|"></small>
+<small th:if="${s.zone != zone}" th:text="${s.zone}"></small></div>
+<form th:action="@{/change}" method="post" class="actions">
+<input type="hidden" name="name" th:value="${s.name}">
+<button type="button" class="btn plain edit" th:attr="data-name=${s.name},data-cron=${s.cron},data-zone=${s.zone},data-jitter=${s.jitter}">Sửa</button>
+<button class="btn outline" name="action" th:value="${s.enabled ? 'pause' : 'resume'}" th:text="${s.enabled ? 'Tạm dừng' : 'Bật lại'}"></button>
+<button class="btn danger" name="action" value="delete">Xóa</button></form>
+</article></div></section>
+<section id="history" th:attr="data-busy=${busy}">
+<div class="bar heading"><h2>Lịch sử chạy</h2><a class="btn plain" href="/#history">Làm mới</a></div>
+<p class="muted" th:if="${pending > 0}" th:text="|${pending} mục đang chờ gửi Telegram|"></p>
+<div class="panel">
+<div th:if="${runs.empty}" class="empty"><strong>Chưa có lượt chạy</strong><p>Kết quả và tệp báo cáo sẽ xuất hiện ở đây.</p></div>
+<article class="run" th:each="r : ${runs}">
+<div><strong th:text="${r.time}"></strong><small th:text="${r.schedule_name ?: 'Thủ công'}"></small></div>
+<span th:class="|${r.status} state|" th:text="${r.label}"></span>
+<span th:if="${r.order_count != null}" th:text="|${r.order_count} đơn · ${r.new_order_count} đơn mới|"></span>
+<div class="actions"><a th:each="file : ${r.links}" th:href="@{/reports/{name}(name=${file})}" th:text="${#strings.endsWith(file,'.csv') ? 'CSV' : 'Excel'}"></a></div>
+<p class="reason" th:if="${r.error}" th:text="${r.error}"></p>
+</article></div></section>
+</main>
+<dialog id="editor" aria-labelledby="title">
+<form th:action="@{/save}" method="post" id="schedule">
+<div class="bar"><h2 id="title">Thêm lịch</h2><button type="button" class="btn plain" data-close aria-label="Đóng">✕</button></div>
+<input type="hidden" name="editing" value="false">
+<label>Tên lịch<input class="form-control" name="name" maxlength="80" required placeholder="Ví dụ, buổi sáng"></label>
+<label>Tần suất<select class="form-select" id="mode">
+<option value="daily">Theo giờ đã chọn</option><option value="15">Mỗi 15 phút</option><option value="30">Mỗi 30 phút</option><option value="60">Mỗi giờ</option>
+<option value="cron">Cron nâng cao</option></select></label>
+<div id="times"><label>Giờ chạy<input class="form-control" id="time" type="time" value="08:00"></label>
+<label>Giờ bổ sung cùng phút (tùy chọn)<input class="form-control" id="extra" placeholder="Ví dụ, 12,20"></label></div>
+<fieldset id="week"><legend>Ngày chạy</legend>
+<div class="days"><label th:each="day,i : ${ {'T2','T3','T4','T5','T6','T7','CN'} }">
+<input type="checkbox" checked th:value="${i.count % 7}"><span th:text="${day}"></span></label></div></fieldset>
+<label id="advanced" hidden>Biểu thức cron<input class="form-control" name="cron" placeholder="0 8,12,20 * * *"></label>
+<label>Múi giờ<input class="form-control" name="zone" th:value="${zone}" required></label>
+<label>Độ trễ tối đa (giây)<input class="form-control" type="number" name="jitter" value="0" min="0" max="3600" required></label>
+<p id="validation" role="alert"></p>
+<div class="actions justify-content-end"><button class="btn plain" type="button" data-close>Hủy</button><button class="btn primary">Lưu lịch</button></div>
+</form></dialog>
+<dialog id="remove"><h2>Xóa lịch chạy?</h2><p id="remove-name"></p><form method="dialog" class="actions justify-content-end"><button class="btn plain" value="cancel">Hủy</button><button class="btn btn-danger" value="delete">Xóa lịch</button></form></dialog>
+</body></html>

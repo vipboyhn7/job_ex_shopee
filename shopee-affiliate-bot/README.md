@@ -1,76 +1,89 @@
 # Shopee Affiliate Bot
 
-Bot Node.js 20+ và TypeScript lấy báo cáo chuyển đổi từ dashboard Shopee Affiliate bằng Chromium. SQLite lưu lịch, đơn hàng, các lần thay đổi của đơn và hàng đợi Telegram. Báo cáo xuất theo từng đơn dưới dạng CSV, Excel hoặc cả hai.
+Ứng dụng Java 25, Spring Boot 4.2 và Gradle Wrapper. Trang quản trị dùng Thymeleaf, Bootstrap và Spring Security. PostgreSQL lưu lịch, đơn, lịch sử và hàng đợi Telegram. Playwright Java mở Chromium để lấy báo cáo chuyển đổi. Bản Node.js cũ nằm trong `legacy/`.
 
-## Chạy trên máy local
+## Chạy bằng Docker Compose
 
-```bash
-cd shopee-affiliate-bot
-npm ci
-npx playwright install chromium
-cp .env.example .env
-chmod 600 .env
-node -p "require('node:crypto').randomBytes(32).toString('hex')"
-```
+Từ thư mục `shopee-affiliate-bot`, bật Docker và chạy các lệnh sau trên macOS hoặc Linux.
 
-Điền khóa vừa tạo vào `SESSION_ENCRYPTION_KEY`. Tạo bot qua BotFather, điền `TELEGRAM_BOT_TOKEN` và `TELEGRAM_CHAT_ID` của nơi nhận. Với chat riêng, gửi `/start` cho bot trước. Với nhóm hoặc kênh, cấp quyền gửi tin nhắn và file cho bot.
-
-```bash
-npm run build
-npm run auth:capture
-npm run report:run
-npm start
-```
-
-`auth:capture` mở Chromium có giao diện. Đăng nhập và hoàn tất xác minh ngay trên Shopee, rồi nhấn Enter trong terminal. Script mở trang Báo cáo chuyển đổi để kiểm tra và ghi `data/session.enc` bằng AES-256-GCM, IV ngẫu nhiên và tag xác thực. Phiên Playwright gồm cookie, local storage và IndexedDB. Chạy lại lệnh khi Shopee yêu cầu đăng nhập lại hoặc khi đổi khóa mã hóa.
-
-`report:run` chạy ngay và thử gửi các mục đang đến hạn trong hàng đợi. File nằm ở `data/reports/`. Dùng `npm run report:deliver` để gửi lại các mục đang chờ, kể cả mục đang trong thời gian chờ thử lại. Nếu Telegram nhận rồi kết nối bị ngắt trước khi bot ghi nhận kết quả, một lần thử lại có thể gửi trùng mục đó.
-
-## Đổi lịch đang chạy
-
-```bash
-npm run schedule -- list
-npm run schedule -- set default '0 7,13,21 * * *' Asia/Ho_Chi_Minh 45
-npm run schedule -- set cuoi-tuan '30 9 * * 6,0' Asia/Ho_Chi_Minh 20
-npm run schedule -- pause cuoi-tuan
-npm run schedule -- resume cuoi-tuan
-```
-
-`DEFAULT_CRON` tự tạo lịch `default` lúc SQLite chưa có lịch này. Mặc định là 08:00, 12:00 và 20:00 theo giờ Việt Nam. Các lệnh CLI ghi trực tiếp vào `data/affiliate-bot.db`. Tiến trình đọc lại cấu hình sau mỗi `SCHEDULE_POLL_SECONDS` giây. `set` bật lịch đã lưu và giữ timezone/jitter đã có nếu bạn bỏ qua hai đối số đó.
-
-Mỗi lần đến lịch, bot chờ ngẫu nhiên từ 0 đến số giây jitter đã đặt. Các tiến trình dùng cùng một SQLite được bảo vệ bởi lease có gia hạn. Bot bỏ qua lượt đến hạn trong lúc đang lấy báo cáo hoặc khi tiến trình dừng. Bot giữ file và yêu cầu gửi để thử lại sau khi khởi động lại.
-
-## Nguồn và nội dung báo cáo
-
-Shopee có mục Báo cáo chuyển đổi và chức năng xuất dữ liệu trên dashboard. Hãy kiểm tra tên nút, cột và bộ lọc trên tài khoản khi chạy lần đầu. [Hướng dẫn Affiliate Dashboard của Shopee](https://help.shopee.vn/portal/10/article/122906-H%C6%B0%E1%BB%9Bng-d%E1%BA%ABn-thao-t%C3%A1c-tr%C3%AAn-trang-Affiliate-Dashboard)
-
-| Thiết lập                     | Cách dùng                                                                                                                                                                                                                                                                                                                                          |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SHOPEE_REPORT_SOURCE=auto`   | Ưu tiên file CSV/XLSX Shopee tải từ dashboard. Nếu không lấy hoặc đọc được file, worker thử phản hồi API.                                                                                                                                                                                                                                          |
-| `SHOPEE_REPORT_SOURCE=export` | Dùng nút Xuất dữ liệu. Điền `SHOPEE_EXPORT_SELECTOR`, `SHOPEE_EXPORT_CONFIRM_SELECTOR` và `SHOPEE_EXPORT_DOWNLOAD_SELECTOR` nếu tài khoản có menu định dạng hoặc bước chờ tải. Selector cuối cần trỏ đến kết quả của yêu cầu vừa tạo.                                                                                                              |
-| `SHOPEE_REPORT_SOURCE=api`    | Playwright đọc XHR/fetch mà dashboard phát ra. Dùng Network trong DevTools để xác định `SHOPEE_API_PATH_REGEX` và các đường dẫn JSON trong `.env.example`. Với GraphQL, điền thêm `SHOPEE_API_OPERATION`.                                                                                                                                          |
-| Phân trang API                | Worker dùng metadata phân trang hoặc nút Trang tiếp theo. Cấu hình `SHOPEE_NEXT_SELECTOR` nếu nút mặc định không khớp. Chỉ bật `SHOPEE_API_SINGLE_PAGE` sau khi xác nhận phản hồi luôn chứa toàn bộ dữ liệu áp dụng cho kỳ lọc. Worker báo lỗi nếu chưa xác nhận được trang cuối.                                                                  |
-| Khoảng ngày                   | `SHOPEE_LOOKBACK_DAYS=0` dùng kỳ lọc Shopee đang hiển thị khi mở dashboard. Số dương lấy số ngày lịch gần nhất, gồm hôm nay, theo `BOT_TIMEZONE`. Điền selector của hai ô ngày có thể nhập và nút tìm kiếm. Ở chế độ export, dùng `SHOPEE_REPORT_BUSY_SELECTOR` nếu giao diện có trạng thái đang tải hoặc cấu hình regex để đợi phản hồi tìm kiếm. |
-| Dữ liệu                       | `SHOPEE_FIELD_MAP` thêm alias cho `orderId`, `status`, `orderedAt`, `orderCommission` và `lineCommission`. Cấu hình `SHOPEE_API_AMOUNT_DIVISOR` nếu số tiền API được lưu theo đơn vị nhỏ hơn VND. Cấu hình `SHOPEE_EXPORT_NUMBER_LOCALE` nếu định dạng thập phân của file cần được chỉ rõ.                                                         |
-| File Telegram                 | `REPORT_FORMAT=csv\|xlsx\|both`. Telegram Bot API hỗ trợ tài liệu đến 50 MB. [Telegram sendDocument](https://core.telegram.org/bots/api#senddocument)                                                                                                                                                                                              |
-
-Một đơn được xem là mới vào lần đầu mã đơn xuất hiện trong SQLite. Vì vậy, lần chạy đầu tiên tính toàn bộ đơn trong kỳ là đơn mới. Bot dùng hoa hồng cấp đơn khi có. Khi nguồn chỉ có hoa hồng cấp sản phẩm, bot cộng các dòng sản phẩm của cùng đơn. Telegram hiển thị số tiền do nguồn báo cáo cho mọi trạng thái và chỉ ra số đơn thiếu số liệu hoa hồng. File XLSX lưu mã đơn dưới dạng văn bản để giữ đủ chữ số. Khi mở CSV trong Excel, nhập cột mã đơn dưới dạng văn bản.
-
-## Docker Compose
-
-Dùng `auth:capture` trên máy local trước. Trên máy chạy Docker, tạo `.env` với cùng khóa mã hóa và đặt file mã hóa tại `./data/session.enc` để nhập vào volume. Chạy các lệnh từ thư mục dự án.
-
-```bash
-docker compose build
-docker compose run --rm -T bot sh -c 'umask 077; cat > /app/data/session.enc.new && mv /app/data/session.enc.new /app/data/session.enc' < data/session.enc
-docker compose up -d
+```sh
+./setup.sh
+docker compose up -d --build
 docker compose logs -f bot
 ```
 
-```bash
-docker compose exec bot node dist/index.js schedule list
-docker compose exec bot node dist/index.js schedule set default '0 7,13,21 * * *' Asia/Ho_Chi_Minh 30
-docker compose exec bot node dist/index.js run
+Mở [trang quản trị](http://127.0.0.1:8080). Tên mặc định là `admin`. Xem `ADMIN_PASSWORD` trong `.env`. Script tạo mật khẩu và khóa riêng bằng OpenSSL, giữ nguyên tệp nếu đã tồn tại. Nếu có `.env` từ bản cũ, bổ sung các biến còn thiếu ở cuối `.env.example`.
+
+Chạy lệnh sau trong terminal trên máy có giao diện và JDK 25. Lệnh cài Chromium bằng Gradle Wrapper, mở Shopee và chờ bạn đăng nhập, hoàn tất xác minh rồi nhấn Enter.
+
+```sh
+./login.sh
 ```
 
-Volume `affiliate-data` lưu SQLite, phiên mã hóa và báo cáo giữa các lần tạo lại container. Dùng `docker compose cp bot:/app/data/reports ./reports-export` để lấy báo cáo về host. Giữ `.env` và thư mục dữ liệu ở nơi chỉ người vận hành truy cập. Chromium chạy với người dùng `pwuser` và hồ sơ seccomp từ Playwright v1.66.0. Docker host cần hỗ trợ user namespaces để bật Chromium sandbox. [Playwright Docker](https://playwright.dev/docs/docker)
+Bot kiểm tra trang báo cáo và lưu phiên đã mã hóa ở `data/session.enc`. Khi container bot đang chạy trên cùng máy, script chép phiên vào volume của bot. Tải lại trang quản trị rồi bấm **Chạy ngay**. Chạy lại script nếu Shopee yêu cầu xác minh. Giữ kín tệp phiên, `.env` và báo cáo.
+
+**Telegram** là tùy chọn. Để gửi tóm tắt và tệp, tạo bot qua BotFather, mở cuộc trò chuyện với bot và gửi `/start`. Điền `TELEGRAM_BOT_TOKEN` và `TELEGRAM_CHAT_ID` rồi chạy `docker compose up -d bot` để áp dụng. Các báo cáo chờ trong DB sẽ được gửi khi kết nối. Khi Telegram nhận tin nhưng phản hồi bị mất, lần gửi lại có thể tạo tin trùng.
+
+Docker chỉ công bố web tại 127.0.0.1 và PostgreSQL tại 127.0.0.1:5438. Có thể dùng SSH tunnel để xem giao diện trên VPS. Volume `affiliate-postgres` lưu DB, `affiliate-data` lưu phiên và báo cáo. Tránh xóa volume khi nâng cấp. Nếu đăng nhập trên máy khác, dùng cùng khóa `SESSION_ENCRYPTION_KEY` ở hai máy và chuyển tệp phiên qua kênh bảo mật. Trên máy chạy Docker có thể nhập tệp bằng lệnh sau.
+
+```sh
+docker compose exec -T bot sh -c 'umask 077; cat > /app/data/session.enc.new && mv /app/data/session.enc.new /app/data/session.enc' < data/session.enc
+```
+
+## Đặt giờ chạy
+
+- Chọn **Sửa** bên cạnh lịch `default` để thay các mốc 08:00, 12:00 và 20:00 giờ Việt Nam. Chọn 07:30 và nhập `13,21` vào ô giờ bổ sung để chạy lúc 07:30, 13:30 và 21:30. Dùng **Thêm lịch** nếu cần phút khác.
+- Chọn các ngày trong tuần hoặc đặt lặp mỗi 15 phút, 30 phút, mỗi giờ. Cron nâng cao chấp nhận 5 trường kiểu cũ hoặc 6 trường với giây ở đầu. Mỗi lịch có múi giờ riêng. Đặt độ trễ bằng 0 để bỏ khoảng chờ ngẫu nhiên.
+- Khi lưu, ứng dụng cập nhật lịch ngay. Thao tác sửa giữ nguyên trạng thái tạm dừng. Tạm dừng hoặc xóa không hủy báo cáo đang chạy. Trang lịch sử hiển thị 30 lượt gần nhất và liên kết tải tệp.
+- `DEFAULT_CRON` và `DEFAULT_JITTER_SECONDS` chỉ áp dụng lúc khởi tạo lần đầu. Bot đọc lại thay đổi ngoài giao diện sau mỗi `SCHEDULE_POLL_SECONDS` giây. Bot bỏ qua các mốc lúc ứng dụng dừng, thiếu tệp phiên hoặc đang lấy báo cáo. Thời gian hiển thị là mốc trước khi cộng độ trễ.
+- PostgreSQL dùng khóa tư vấn để tránh chạy chồng. Mỗi lần lưu đơn, lịch sử và hàng đợi nằm trong một giao dịch. Một đơn là mới khi mã đơn chưa có trong DB. Nếu chưa có hoa hồng cấp đơn, bot cộng hoa hồng cấp sản phẩm khi đủ các dòng.
+
+## Phát triển trên máy cá nhân
+
+Cần JDK 25, Docker và cổng 8080 trống. Chỉ chạy một bản web trên cùng cổng. Nếu đang dùng bản Docker, dừng riêng service bot bằng `docker compose stop bot`.
+
+```sh
+./setup.sh
+docker compose up -d --wait db
+./gradlew installBrowser
+./gradlew test -Pintegration bootJar
+./gradlew bootRun
+```
+
+Lệnh `./gradlew test` chạy kiểm thử đơn vị. `-Pintegration` chạy cả Chromium với trang mô phỏng và PostgreSQL cục bộ trong schema tạm. Telegram được mô phỏng khi kiểm thử. Gradle tạo `build/libs/bot.jar`. Ứng dụng đọc `.env` từ thư mục làm việc. Biến môi trường có độ ưu tiên cao hơn.
+
+```sh
+./login.sh
+java -jar build/libs/bot.jar run
+java -jar build/libs/bot.jar deliver
+```
+
+Lệnh `run` lấy báo cáo ngay. Lệnh `deliver` thử gửi lại cả mục chưa đến hạn. Với Docker dùng `docker compose run --rm bot run` hoặc `docker compose run --rm bot deliver`.
+
+## Nhập dữ liệu Node.js cũ
+
+Nếu có dữ liệu thật, dừng bot cũ, sao lưu SQLite cùng thư mục báo cáo và giữ khóa mã hóa cũ. Chạy nhập **trước khi khởi động web lần đầu trên một DB PostgreSQL trống**. Chương trình từ chối ghi đè dữ liệu. Các cột và bảng phải theo bản Node.js trong `legacy/`.
+
+```sh
+docker compose up -d --wait db
+./gradlew bootJar
+# Dữ liệu cũ nằm tại data/affiliate-bot.db, data/session.enc và data/reports/
+java -jar build/libs/bot.jar import-sqlite
+```
+
+Nếu tệp SQLite nằm trong volume Docker cũ, dùng `docker compose run --rm --build bot import-sqlite` với cùng tên dự án Compose và volume `affiliate-data`. Không nhập lần hai. Lệnh đọc SQLite ở chế độ chỉ đọc và chuyển lịch, đơn, lịch sử, lượt chạy và các mục Telegram. Tệp báo cáo và phiên vẫn nằm ở thư mục dữ liệu, cần chuyển kèm nếu đổi máy hoặc đổi volume.
+
+## Nguồn báo cáo
+
+Đối chiếu cấu hình trong `.env.example` với tài khoản khi chạy lần đầu. Shopee có thể thay đổi tên nút, bộ lọc hoặc cấu trúc phản hồi.
+
+| Biến | Cách dùng |
+| --- | --- |
+| `SHOPEE_REPORT_SOURCE` | `auto` ưu tiên tải CSV/XLSX, sau đó thử API của dashboard. `export` hoặc `api` chỉ dùng nguồn chỉ định. |
+| `SHOPEE_LOOKBACK_DAYS` | 0 dùng kỳ mặc định. Số dương tính cả hôm nay theo `BOT_TIMEZONE`. Cần cấu hình `SHOPEE_FROM_SELECTOR`, `SHOPEE_TO_SELECTOR`, `SHOPEE_SEARCH_SELECTOR`. |
+| `SHOPEE_EXPORT_SELECTOR` | Nút xuất. Có thể thêm `SHOPEE_EXPORT_CONFIRM_SELECTOR`, `SHOPEE_EXPORT_DOWNLOAD_SELECTOR`, `SHOPEE_REPORT_BUSY_SELECTOR` tùy giao diện. |
+| `SHOPEE_API_PATH_REGEX` | Lọc XHR/fetch trên miền Affiliate. Thêm `SHOPEE_API_OPERATION` nếu dùng GraphQL. |
+| `SHOPEE_API_ROWS_PATH` | Đường dẫn JSON đến danh sách. Cấu hình `SHOPEE_API_HAS_MORE_PATH`, `SHOPEE_API_TOTAL_PAGES_PATH`, `SHOPEE_NEXT_SELECTOR` khi cần. Chỉ đặt `SHOPEE_API_SINGLE_PAGE=true` khi đã xác nhận phản hồi chứa toàn bộ kỳ. |
+| `SHOPEE_FIELD_MAP` | JSON bổ sung tên cột cho `orderId`, `status`, `orderedAt`, `orderCommission`, `lineCommission`. |
+| `SHOPEE_EXPORT_NUMBER_LOCALE` | `auto`, `vi-VN` hoặc `en-US`. Với API, chỉnh `SHOPEE_API_AMOUNT_DIVISOR` theo đơn vị nguồn. |
+| `REPORT_FORMAT` | `csv`, `xlsx` hoặc `both`. Tệp nằm ở `data/reports/`. Khi nhập CSV vào Excel, đặt mã đơn là văn bản để giữ đủ chữ số. |

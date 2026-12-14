@@ -1,0 +1,57 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.2.0'
+}
+
+tasks.withType(JavaCompile).configureEach { options.compilerArgs.add("-parameters") }
+group = 'vn.affiliate'
+version = '2.0.0'
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(25) }
+}
+
+repositories { mavenCentral() }
+
+dependencies {
+    implementation platform('org.springframework.boot:spring-boot-dependencies:4.2.0')
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
+    implementation 'org.springframework.boot:spring-boot-starter-security'
+    implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+    implementation 'org.springframework.boot:spring-boot-starter-restclient'
+    implementation 'com.google.code.gson:gson'
+    implementation 'com.microsoft.playwright:playwright:1.65.2'
+    implementation 'org.apache.poi:poi-ooxml:6.0.1'
+    implementation 'org.apache.commons:commons-csv:1.14.1'
+    implementation 'org.webjars:bootstrap:5.3.8'
+    implementation 'io.github.cdimascio:dotenv-java:3.2.0'
+    runtimeOnly 'org.postgresql:postgresql'
+    runtimeOnly 'org.xerial:sqlite-jdbc:3.53.4.0'
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('bootJar') { archiveFileName = 'bot.jar' }
+
+tasks.register('installBrowser', JavaExec) {
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.microsoft.playwright.CLI'
+    args 'install', 'chromium'
+}
+tasks.register('authCapture', JavaExec) {
+    environment "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1"
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'vn.affiliate.Application'
+    args 'auth'
+    standardInput = System.in
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    environment "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1"
+    if (project.hasProperty('integration')) {
+        environment 'BOT_INTEGRATION', 'true'
+    }
+}
+tasks.named('bootRun') { environment 'PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD', '1' }

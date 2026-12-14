@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Đăng nhập · Shopee Affiliate</title>
+<link rel="stylesheet" href="/webjars/bootstrap/5.3.8/css/bootstrap.min.css"><link rel="stylesheet" href="/app.css"></head>
+<body class="signin">
+<main>
+<div class="brand"><span class="mark">S</span> Shopee Affiliate</div>
+<h1>Đăng nhập quản trị</h1>
+<p th:if="${param.error}" class="notice error" role="alert">Sai tên đăng nhập hoặc mật khẩu.</p>
+<p th:if="${param.logout}" role="status">Đã đăng xuất.</p>
+<form th:action="@{/login}" method="post">
+<label>Tên đăng nhập<input class="form-control" name="username" autocomplete="username" required autofocus></label>
+<label>Mật khẩu<input class="form-control" type="password" name="password" autocomplete="current-password" required></label>
+<button class="btn primary w-100">Đăng nhập</button>
+</form></main></body></html>

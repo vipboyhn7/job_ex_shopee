@@ -71,6 +71,19 @@ class BotTest {
         assertThrows(IllegalStateException.class,()->ApiPages.decode("{\"error\":5}"));
         assertThrows(IllegalStateException.class,()->new ApiPages(c).add(ApiPages.decode("[]"),null));
     }
+    @Test void acceptsNullConversionListOnlyForConfirmedEmptySuccess() {
+        var empty = ApiPages.decode("{\"code\":0,\"data\":{\"total_count\":0,\"list\":null}}");
+        var api = new ApiPages(c);
+        assertFalse(api.add(empty,null));
+        assertTrue(api.orders().isEmpty());
+        var configured = new ApiPages(new Settings(Map.of("SHOPEE_API_ROWS_PATH", "data.list")));
+        assertFalse(configured.add(empty,null));
+        for (var body : List.of(
+            "{\"code\":0,\"data\":{\"total_count\":2,\"list\":null}}",
+            "{\"code\":1,\"data\":{\"total_count\":0,\"list\":null}}")) {
+            assertThrows(IllegalArgumentException.class,()->new ApiPages(c).add(ApiPages.decode(body),null));
+        }
+    }
     @Test void rejectsOffsiteLogin() {
         assertThrows(IllegalArgumentException.class,()->c.url("SHOPEE_LOGIN_URL","https://example.org/"));
     }

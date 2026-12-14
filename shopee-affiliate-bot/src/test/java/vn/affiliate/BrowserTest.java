@@ -8,6 +8,20 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @EnabledIfEnvironmentVariable(named="BOT_INTEGRATION",matches="true")
 class BrowserTest {
+    @Test void reportsVerificationRedirectWhileWaitingForReportApi() {
+        try (var pw = Playwright.create(); var browser = pw.chromium().launch(); var ctx = browser.newContext()) {
+            ctx.setDefaultTimeout(3500);
+            ctx.route("https://affiliate.shopee.vn/report/conversion_report", route ->
+                route.fulfill(new Route.FulfillOptions().setContentType("text/html")
+                    .setBody("<script>setTimeout(() => location.href='https://shopee.vn/verify/traffic/error', 100)</script>")));
+            ctx.route("https://shopee.vn/verify/traffic/error", route ->
+                route.fulfill(new Route.FulfillOptions().setContentType("text/html").setBody("Xác minh")));
+
+            var shopee = new Shopee(new Settings(Map.of("SHOPEE_REPORT_SOURCE", "api")));
+            assertThrows(Shopee.LoginRequired.class, () -> shopee.collect(ctx));
+        }
+    }
+
     @Test void mockedDashboard() throws Exception {
         try (var pw = Playwright.create(); var browser = pw.chromium().launch(); var ctx = browser.newContext()) {
             ctx.setDefaultTimeout(3500);

@@ -14,6 +14,8 @@ record Report(String source, List<Order> orders, String range) {}
 
 @Component
 class Shopee {
+    private static final Pattern VERIFICATION_PATH =
+        Pattern.compile("(?:^|/)(login|signin|sign-in|captcha|verify)(?:/|$)",Pattern.CASE_INSENSITIVE);
     private final Settings c;
     private final URI reportUrl;
     private final int timeout;
@@ -26,7 +28,7 @@ class Shopee {
         api = Pattern.compile(c.get("SHOPEE_API_PATH_REGEX","(?:^|/)get_conversion_report/?$"),Pattern.CASE_INSENSITIVE);
     }
     static class LoginRequired extends IllegalStateException {
-        LoginRequired() { super("Phiên Shopee hết hạn hoặc cần xác minh. Chạy ./login.sh."); }
+        LoginRequired() { super("Shopee yêu cầu đăng nhập hoặc xác minh để mở Báo cáo chuyển đổi. Kiểm tra trong trình duyệt và lưu lại phiên bằng ./login.sh."); }
     }
     private Browser browser(Playwright pw, boolean headless) {
         return pw.chromium().launch(new BrowserType.LaunchOptions().setHeadless(headless)
@@ -42,9 +44,14 @@ class Shopee {
         String regex = "^(xuất( dữ liệu| báo cáo)?|export( data| report)?|download( report)?)$";
         return button(p,regex).or(p.getByRole(AriaRole.LINK,new Page.GetByRoleOptions().setName(Pattern.compile(regex,Pattern.CASE_INSENSITIVE)))).first();
     }
+    private boolean isVerificationUrl(URI url) {
+        String host = url.getHost();
+        return host != null && (host.equals("shopee.vn") || host.endsWith(".shopee.vn"))
+            && VERIFICATION_PATH.matcher(url.getPath()).find();
+    }
     private void check(Page page) {
         var url = URI.create(page.url());
-        if (!Settings.shopee(url) || url.getPath().matches("(?i).*/(login|signin|sign-in|captcha|verify)(/.*)?")
+        if (!Settings.shopee(url) || isVerificationUrl(url)
             || page.locator("input[type=password]:visible").count() > 0) throw new LoginRequired();
         if (!url.getPath().replaceFirst("/$","").equals(reportUrl.getPath().replaceFirst("/$","")))
             throw new IllegalStateException("Shopee chuyển hướng. Kiểm tra quyền Affiliate và SHOPEE_REPORT_URL.");
@@ -94,11 +101,17 @@ class Shopee {
         } catch (RuntimeException ignored) { return false; }
     }
     private String response(Page page, Runnable action) {
-        var r = page.waitForResponse(this::matches,action);
+        var r = page.waitForResponse(candidate -> matches(candidate) || isVerificationNavigation(page,candidate),action);
+        if (isVerificationNavigation(page,r) || r.status()==401 || r.status()==403) throw new LoginRequired();
         check(page);
-        if (r.status()==401 || r.status()==403) throw new LoginRequired();
         if (!r.ok()) throw new IllegalStateException("API Shopee trả về HTTP " + r.status());
-        return r.text();
+        var body = r.text();
+        check(page);
+        return body;
+    }
+    private boolean isVerificationNavigation(Page page, Response response) {
+        return isVerificationUrl(URI.create(response.url())) && response.request().isNavigationRequest()
+            && response.frame().equals(page.mainFrame());
     }
     private void fill(Page page, String key, LocalDate day) {
         var input = page.locator(c.required(key));
@@ -128,6 +141,15 @@ class Shopee {
         try (var page = ctx.newPage()) { return collectPage(page,true); }
     }
     private Report collectPage(Page p, boolean viaApi) throws Exception {
+        try {
+            return readReport(p,viaApi);
+        } catch (PlaywrightException e) {
+            // A navigation can discard a pending API response or download.
+            if (isVerificationUrl(URI.create(p.url()))) throw new LoginRequired();
+            throw e;
+        }
+    }
+    private Report readReport(Page p, boolean viaApi) throws Exception {
         int days = c.number("SHOPEE_LOOKBACK_DAYS",0,0,90);
         String search = days > 0 ? c.required("SHOPEE_SEARCH_SELECTOR") : c.get("SHOPEE_SEARCH_SELECTOR");
         String busy = c.get("SHOPEE_REPORT_BUSY_SELECTOR");

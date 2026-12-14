@@ -78,8 +78,16 @@ final class ApiPages {
             rows = Arrays.stream(ROWS).map(p -> path(root, p)).filter(Objects::nonNull).filter(JsonElement::isJsonArray)
                     .findFirst().orElse(null);
         }
-        if (rows == null || !rows.isJsonArray())
-            throw new IllegalArgumentException("Kiểm tra SHOPEE_API_ROWS_PATH.");
+        if (rows == null || !rows.isJsonArray()) {
+            // The conversion report returns data.list=null for a successful empty first page.
+            var conversionList = path(root, "data.list");
+            if (!seen.isEmpty() || !(rowsPath.isEmpty() || rowsPath.equals("data.list"))
+                    || conversionList == null || !conversionList.isJsonNull()
+                    || !"0".equals(OrderParser.text(path(root, "code")))
+                    || !"0".equals(OrderParser.text(path(root, "data.total_count"))))
+                throw new IllegalArgumentException("Kiểm tra SHOPEE_API_ROWS_PATH.");
+            rows = new JsonArray();
+        }
         var batch = rows.getAsJsonArray();
         if (!seen.add(batch))
             throw new IllegalStateException("Trang báo cáo trùng lặp.");

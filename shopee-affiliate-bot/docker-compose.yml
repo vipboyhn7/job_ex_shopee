@@ -1,0 +1,19 @@
+services:
+  bot:
+    build: .
+    init: true
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      BOT_DATA_DIR: /app/data
+      SHOPEE_HEADLESS: "true"
+    security_opt:
+      - seccomp=./seccomp_profile.json
+      - no-new-privileges:true
+    shm_size: 512m
+    stop_grace_period: 60s
+    volumes:
+      - affiliate-data:/app/data
+
+volumes:
+  affiliate-data:

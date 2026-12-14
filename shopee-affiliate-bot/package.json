@@ -1,0 +1,33 @@
+{
+  "name": "shopee-affiliate-bot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lấy báo cáo chuyển đổi Shopee Affiliate và gửi qua Telegram",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/index.js",
+    "auth:capture": "node dist/auth-capture.js",
+    "schedule": "node dist/index.js schedule",
+    "report:run": "node dist/index.js run",
+    "report:deliver": "node dist/index.js deliver"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.4.1",
+    "csv-parse": "^7.0.3",
+    "csv-stringify": "^6.6.0",
+    "decimal.js": "^10.6.0",
+    "dotenv": "^17.2.3",
+    "lossless-json": "^4.3.0",
+    "node-cron": "^4.2.1",
+    "playwright": "1.66.0",
+    "read-excel-file": "^9.3.27",
+    "write-excel-file": "4.1.1"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^20.19.0",
+    "typescript": "~5.9.3"
+  }
+}

@@ -16,7 +16,7 @@ services:
       timeout: 3s
       retries: 15
   bot:
-    build: .
+    image: error502nht/shopee-affiliate-bot:latest
     init: true
     restart: unless-stopped
     depends_on:

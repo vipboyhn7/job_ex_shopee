@@ -8,7 +8,7 @@ Từ thư mục `shopee-affiliate-bot`, bật Docker và chạy các lệnh sau 
 
 ```sh
 ./setup.sh
-docker compose up -d --build
+docker compose up -d
 docker compose logs -f bot
 ```
 
@@ -71,11 +71,11 @@ Tạo repository `shopee-affiliate-bot` trên Docker Hub. Trong repository GitHu
 | Variables | `DOCKERHUB_USERNAME` | Tên tài khoản Docker Hub sở hữu repository image |
 | Secrets | `DOCKERHUB_TOKEN` | [Token Docker Hub](https://docs.docker.com/security/access-tokens/) có quyền ghi image |
 
-Sau lần phát hành đầu tiên, thay `TEN_TAI_KHOAN` bằng tên tài khoản Docker Hub để tải image.
+Compose dùng image `error502nht/shopee-affiliate-bot:latest` trên Docker Hub. Workflow phát hành cho cả `linux/amd64` và `linux/arm64`.
 
-```sh
-docker pull TEN_TAI_KHOAN/shopee-affiliate-bot:latest
-```
+Trên máy đang chạy bot, dùng `sh deploy.sh` để kiểm tra bản mới. Script cần `jq` và chỉ tạo lại container bot khi image đổi và cả bot lẫn PostgreSQL đang chạy. Nó dùng thư mục dự án hiện tại, `.env` và các volume hiện có.
+
+Trên máy Mac đã bật tác vụ `vn.affiliate.bot.deploy`, `launchd` gọi script mỗi 5 phút khi người dùng đăng nhập và Docker Desktop đang chạy. Xem trạng thái bằng `launchctl print gui/$(id -u)/vn.affiliate.bot.deploy`.
 
 ## Nhập dữ liệu Node.js cũ
 
@@ -88,7 +88,7 @@ docker compose up -d --wait db
 java -jar build/libs/bot.jar import-sqlite
 ```
 
-Nếu tệp SQLite nằm trong volume Docker cũ, dùng `docker compose run --rm --build bot import-sqlite` với cùng tên dự án Compose và volume `affiliate-data`. Không nhập lần hai. Lệnh đọc SQLite ở chế độ chỉ đọc và chuyển lịch, đơn, lịch sử, lượt chạy và các mục Telegram. Tệp báo cáo và phiên vẫn nằm ở thư mục dữ liệu, cần chuyển kèm nếu đổi máy hoặc đổi volume.
+Nếu tệp SQLite nằm trong volume Docker cũ, dùng `docker compose run --rm bot import-sqlite` với cùng tên dự án Compose và volume `affiliate-data`. Không nhập lần hai. Lệnh đọc SQLite ở chế độ chỉ đọc và chuyển lịch, đơn, lịch sử, lượt chạy và các mục Telegram. Tệp báo cáo và phiên vẫn nằm ở thư mục dữ liệu, cần chuyển kèm nếu đổi máy hoặc đổi volume.
 
 ## Nguồn báo cáo
 

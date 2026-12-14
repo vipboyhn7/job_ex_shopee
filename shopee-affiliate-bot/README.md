@@ -73,9 +73,9 @@ Tạo repository `shopee-affiliate-bot` trên Docker Hub. Trong repository GitHu
 
 Compose dùng image `error502nht/shopee-affiliate-bot:latest` trên Docker Hub. Workflow phát hành cho cả `linux/amd64` và `linux/arm64`.
 
-Trên máy đang chạy bot, dùng `sh deploy.sh` để kiểm tra bản mới. Script cần `jq` và chỉ tạo lại container bot khi image đổi và cả bot lẫn PostgreSQL đang chạy. Nó dùng thư mục dự án hiện tại, `.env` và các volume hiện có.
+Trên máy đang chạy bot, dùng `sh deploy.sh` để kiểm tra bản mới. Script cập nhật service `bot` khi cả bot lẫn PostgreSQL đang chạy. Compose tạo lại container bot khi image hoặc cấu hình thay đổi và dùng `.env` cùng các volume hiện có.
 
-Trên máy Mac đã bật tác vụ `vn.affiliate.bot.deploy`, `launchd` gọi script mỗi 5 phút khi người dùng đăng nhập và Docker Desktop đang chạy. Xem trạng thái bằng `launchctl print gui/$(id -u)/vn.affiliate.bot.deploy`.
+Trên máy Mac đã bật tác vụ `vn.affiliate.bot.deploy`, `launchd` gọi script qua Docker Desktop mỗi 5 phút khi người dùng đăng nhập. Tác vụ gắn thư mục dự án ở chế độ chỉ đọc và dùng socket Docker Desktop để cập nhật container. Xem trạng thái bằng `launchctl print gui/$(id -u)/vn.affiliate.bot.deploy`.
 
 ## Nhập dữ liệu Node.js cũ
 

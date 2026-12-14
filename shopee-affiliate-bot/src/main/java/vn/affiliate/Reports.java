@@ -28,7 +28,8 @@ class Reports {
     }
 
     boolean ready() {
-        return Files.isRegularFile(c.session()) && c.get("SESSION_ENCRYPTION_KEY").matches("(?i)[0-9a-f]{64}");
+        return ReportWorker.configured(c)
+            || Files.isRegularFile(c.session()) && c.get("SESSION_ENCRYPTION_KEY").matches("(?i)[0-9a-f]{64}");
     }
 
     boolean run(String name, Long tick) {

@@ -23,7 +23,10 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    env_file: .env
+    env_file:
+      - .env
+      - path: .env.mac-worker
+        required: false
     environment:
       BOT_DATA_DIR: /app/data
       BOT_BIND: 0.0.0.0

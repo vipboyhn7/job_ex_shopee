@@ -22,6 +22,12 @@ Chạy lệnh sau trong terminal trên máy có giao diện và JDK 25. Lệnh c
 
 Bot kiểm tra trang báo cáo và lưu phiên đã mã hóa ở `data/session.enc`. Khi container bot đang chạy trên cùng máy, script chép phiên vào volume của bot. Tải lại trang quản trị rồi bấm **Chạy ngay**. Chạy lại script nếu Shopee yêu cầu xác minh. Giữ kín tệp phiên, `.env` và báo cáo.
 
+### Dùng Chromium trên Mac với bot Docker
+
+Trên máy Mac đang chạy Docker Desktop, sau khi lưu phiên bằng `./login.sh`, chạy `sh install-mac-worker.sh`. Worker chạy khi bạn đăng nhập macOS và mở Chromium có giao diện khi đến lịch hoặc khi bấm **Chạy ngay**. Docker tiếp tục giữ lịch, ghi báo cáo và gửi Telegram.
+
+Script tạo `.env.mac-worker` riêng cho thông tin kết nối nội bộ. Áp dụng bằng `docker compose up -d --no-deps bot` với image có hỗ trợ worker. Khi phiên Shopee cần xác minh lại, `./login.sh` cập nhật phiên cho worker. Khi đổi bộ lọc Shopee trong `.env`, chạy lại `sh install-mac-worker.sh` để đồng bộ cấu hình sang Mac.
+
 **Telegram** là tùy chọn. Để gửi tóm tắt và tệp, tạo bot qua BotFather, mở cuộc trò chuyện với bot và gửi `/start`. Điền `TELEGRAM_BOT_TOKEN` và `TELEGRAM_CHAT_ID` rồi chạy `docker compose up -d bot` để áp dụng. Các báo cáo chờ trong DB sẽ được gửi khi kết nối. Khi Telegram nhận tin nhưng phản hồi bị mất, lần gửi lại có thể tạo tin trùng.
 
 Docker chỉ công bố web tại 127.0.0.1 và PostgreSQL tại 127.0.0.1:5438. Có thể dùng SSH tunnel để xem giao diện trên VPS. Volume `affiliate-postgres` lưu DB, `affiliate-data` lưu phiên và báo cáo. Tránh xóa volume khi nâng cấp. Nếu đăng nhập trên máy khác, dùng cùng khóa `SESSION_ENCRYPTION_KEY` ở hai máy và chuyển tệp phiên qua kênh bảo mật. Trên máy chạy Docker có thể nhập tệp bằng lệnh sau.

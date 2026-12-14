@@ -121,8 +121,12 @@ class Shopee {
         input.blur();
     }
     Report fetch() throws Exception {
+        if (ReportWorker.configured(c)) return ReportWorker.fetch(c);
+        return fetch(c.flag("SHOPEE_HEADLESS",true));
+    }
+    Report fetch(boolean headless) throws Exception {
         String state = SessionFile.read(c);
-        try (var pw = Playwright.create(); var browser = browser(pw,c.flag("SHOPEE_HEADLESS",true));
+        try (var pw = Playwright.create(); var browser = browser(pw,headless);
              var ctx = browser.newContext(options().setStorageState(state))) {
             ctx.setDefaultTimeout(timeout);
             return collect(ctx);

@@ -13,7 +13,15 @@ public class Application {
     }
 
     public static void main(String[] args) throws Exception {
+        if (args.length == 1 && args[0].equals("mac-worker")) {
+            ReportWorker.serve();
+            return;
+        }
         var config = Settings.load();
+        if (args.length == 2 && args[0].equals("mac-worker-config")) {
+            ReportWorker.writeConfig(config,java.nio.file.Path.of(args[1]));
+            return;
+        }
         if (args.length == 1 && args[0].equals("auth")) {
             new Shopee(config).capture();
             return;

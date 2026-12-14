@@ -60,6 +60,23 @@ java -jar build/libs/bot.jar deliver
 
 Lệnh `run` lấy báo cáo ngay. Lệnh `deliver` thử gửi lại cả mục chưa đến hạn. Với Docker dùng `docker compose run --rm bot run` hoặc `docker compose run --rm bot deliver`.
 
+## CI/CD với GitHub Actions
+
+Workflow [CI/CD](../.github/workflows/ci-cd.yml) chạy kiểm thử đơn vị và tích hợp với PostgreSQL 17 và Chromium khi mở hoặc cập nhật pull request vào `main`. Khi push trực tiếp hoặc merge pull request vào `main`, workflow chạy lại kiểm thử. Nếu tất cả đều đạt, workflow build image từ `Dockerfile` và đẩy hai tag `latest` và `sha-<mã commit đầy đủ>` lên Docker Hub.
+
+Tạo repository `shopee-affiliate-bot` trên Docker Hub. Trong repository GitHub, vào **Settings → Secrets and variables → Actions** và thêm các giá trị sau.
+
+| Mục | Tên | Giá trị |
+| --- | --- | --- |
+| Variables | `DOCKERHUB_USERNAME` | Tên tài khoản Docker Hub sở hữu repository image |
+| Secrets | `DOCKERHUB_TOKEN` | [Token Docker Hub](https://docs.docker.com/security/access-tokens/) có quyền ghi image |
+
+Sau lần phát hành đầu tiên, thay `TEN_TAI_KHOAN` bằng tên tài khoản Docker Hub để tải image.
+
+```sh
+docker pull TEN_TAI_KHOAN/shopee-affiliate-bot:latest
+```
+
 ## Nhập dữ liệu Node.js cũ
 
 Nếu có dữ liệu thật, dừng bot cũ, sao lưu SQLite cùng thư mục báo cáo và giữ khóa mã hóa cũ. Chạy nhập **trước khi khởi động web lần đầu trên một DB PostgreSQL trống**. Chương trình từ chối ghi đè dữ liệu. Các cột và bảng phải theo bản Node.js trong `legacy/`.

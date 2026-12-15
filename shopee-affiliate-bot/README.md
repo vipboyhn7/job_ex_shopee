@@ -8,19 +8,23 @@ Từ thư mục `shopee-affiliate-bot`, bật Docker và chạy các lệnh sau 
 
 ```sh
 ./setup.sh
-docker compose up -d
+docker compose up -d --no-build --pull always
 docker compose logs -f bot
 ```
 
 Mở [trang quản trị](http://127.0.0.1:8080). Tên mặc định là `admin`. Xem `ADMIN_PASSWORD` trong `.env`. Script tạo mật khẩu và khóa riêng bằng OpenSSL, giữ nguyên tệp nếu đã tồn tại. Nếu có `.env` từ bản cũ, bổ sung các biến còn thiếu ở cuối `.env.example`.
 
-Chạy lệnh sau trong terminal trên máy có giao diện và JDK 25. Lệnh cài Chromium bằng Gradle Wrapper, mở Shopee và chờ bạn đăng nhập, hoàn tất xác minh rồi nhấn Enter.
+Chạy lệnh sau trong terminal trên máy có giao diện. Đăng nhập Shopee, hoàn tất xác minh trong Chromium rồi nhấn Enter ở terminal.
 
 ```sh
 ./login.sh
 ```
 
-Bot kiểm tra trang báo cáo và lưu phiên đã mã hóa ở `data/session.enc`. Khi container bot đang chạy trên cùng máy, script chép phiên vào volume của bot. Tải lại trang quản trị rồi bấm **Chạy ngay**. Chạy lại script nếu Shopee yêu cầu xác minh. Giữ kín tệp phiên, `.env` và báo cáo.
+- **Ubuntu Desktop với Docker Compose** dùng Java và Chromium có sẵn trong image của service `bot`. Phiên mã hóa được lưu thẳng vào volume `affiliate-data`. Chạy script bằng tài khoản đồ họa hiện tại. Nếu thiếu `xauth`, cài bằng `sudo apt install xauth`.
+- **macOS hoặc chế độ `./login.sh --local`** cần JDK 25. Gradle cài Chromium cho máy hiện tại. Script lưu phiên ở `data/session.enc` rồi đồng bộ vào Docker nếu container bot đang chạy trên cùng máy.
+- **Ubuntu Server chỉ có SSH** có thể nhận tệp phiên từ máy có giao diện theo hướng dẫn bên dưới. Dùng cùng `SESSION_ENCRYPTION_KEY` trên hai máy.
+
+Sau khi lưu phiên, mở trang quản trị và bấm **Chạy ngay**. Chạy lại bước đăng nhập nếu Shopee yêu cầu xác minh. Giữ kín tệp phiên, `.env` và báo cáo.
 
 ### Dùng Chromium trên Mac với bot Docker
 
@@ -64,7 +68,7 @@ docker compose up -d --wait db
 Lệnh `./gradlew test` chạy kiểm thử đơn vị. `-Pintegration` chạy cả Chromium với trang mô phỏng và PostgreSQL cục bộ trong schema tạm. Telegram được mô phỏng khi kiểm thử. Gradle tạo `build/libs/bot.jar`. Ứng dụng đọc `.env` từ thư mục làm việc. Biến môi trường có độ ưu tiên cao hơn.
 
 ```sh
-./login.sh
+./login.sh --local
 java -jar build/libs/bot.jar run
 java -jar build/libs/bot.jar deliver
 ```

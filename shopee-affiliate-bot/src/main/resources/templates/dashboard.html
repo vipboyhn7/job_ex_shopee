@@ -38,26 +38,24 @@
 <strong class="time" th:text="${s.label()}"></strong></div>
 <div><small th:text="${s.enabled ? 'Lần kế tiếp' : 'Trạng thái'}"></small>
 <div th:text="${s.nextTime()}"></div>
+<small th:text="${s.lookbackDays > 0 ? s.lookbackDays + ' ngày đến hết hôm qua' : 'Kỳ báo cáo mặc định'}"></small>
 <small th:if="${s.jitter > 0 and s.enabled}" th:text="|Trễ tối đa ${s.jitter} giây|"></small>
 <small th:if="${s.zone != zone}" th:text="${s.zone}"></small></div>
 <form th:action="@{/change}" method="post" class="actions">
 <input type="hidden" name="name" th:value="${s.name}">
-<button type="button" class="btn plain edit" th:attr="data-name=${s.name},data-cron=${s.cron},data-zone=${s.zone},data-jitter=${s.jitter}">Sửa</button>
+<button type="button" class="btn plain edit" th:attr="data-name=${s.name},data-cron=${s.cron},data-zone=${s.zone},data-jitter=${s.jitter},data-lookback-days=${s.lookbackDays}">Sửa</button>
 <button class="btn outline" name="action" th:value="${s.enabled ? 'pause' : 'resume'}" th:text="${s.enabled ? 'Tạm dừng' : 'Bật lại'}"></button>
 <button class="btn danger" name="action" value="delete">Xóa</button></form>
 </article></div></section>
 <section id="history" th:attr="data-busy=${busy}">
 <div class="bar heading"><h2>Lịch sử chạy</h2><a class="btn plain" href="/#history">Làm mới</a></div>
 <p class="muted" th:if="${pending > 0}" th:text="|${pending} mục đang chờ gửi thông báo|"></p>
-<div class="panel">
+<div class="panel" id="history-rows">
 <div th:if="${runs.empty}" class="empty"><strong>Chưa có lượt chạy</strong><p>Kết quả và tệp báo cáo sẽ xuất hiện ở đây.</p></div>
-<article class="run" th:each="r : ${runs}">
-<div><strong th:text="${r.time}"></strong><small th:text="${r.schedule_name ?: 'Thủ công'}"></small></div>
-<span th:class="|${r.status} state|" th:text="${r.label}"></span>
-<span th:if="${r.order_count != null}" th:text="|${r.order_count} đơn · ${r.new_order_count} đơn mới|"></span>
-<div class="actions"><a th:each="file : ${r.links}" th:href="@{/reports/{name}(name=${file})}" th:text="${#strings.endsWith(file,'.csv') ? 'CSV' : 'Excel'}"></a></div>
-<p class="reason" th:if="${r.error}" th:text="${r.error}"></p>
-</article></div></section>
+<th:block th:replace="~{history :: page}"></th:block>
+</div>
+<p class="muted" id="history-status" role="status"></p>
+</section>
 </main>
 <dialog id="editor" aria-labelledby="title">
 <form th:action="@{/save}" method="post" id="schedule">
@@ -73,7 +71,12 @@
 <div class="days"><label th:each="day,i : ${ {'T2','T3','T4','T5','T6','T7','CN'} }">
 <input type="checkbox" checked th:value="${i.count % 7}"><span th:text="${day}"></span></label></div></fieldset>
 <label id="advanced" hidden>Biểu thức cron<input class="form-control" name="cron" placeholder="0 8,12,20 * * *"></label>
-<label>Múi giờ<input class="form-control" name="zone" th:value="${zone}" required></label>
+<label>Kỳ báo cáo<input class="form-control" type="number" name="lookbackDays" value="0" min="0" max="90" step="1" aria-describedby="lookback-hint"></label>
+<small id="lookback-hint">Nhập số ngày tính đến hết hôm qua. Nhập 0 để dùng kỳ mặc định.</small>
+<details class="schedule-options" id="schedule-options">
+<summary>Múi giờ <span class="muted" id="schedule-zone-label" th:text="${defaultScheduleZone}"></span></summary>
+<label>Múi giờ (tùy chọn)<input class="form-control" name="zone" th:value="${defaultScheduleZone}" th:placeholder="${defaultScheduleZone}"></label>
+</details>
 <label>Độ trễ tối đa (giây)<input class="form-control" type="number" name="jitter" value="0" min="0" max="3600" required></label>
 <p id="validation" role="alert"></p>
 <div class="actions justify-content-end"><button class="btn plain" type="button" data-close>Hủy</button><button class="btn primary">Lưu lịch</button></div>

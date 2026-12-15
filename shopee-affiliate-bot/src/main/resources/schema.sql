@@ -4,13 +4,14 @@ CREATE TABLE IF NOT EXISTS schedules (
   jitter_seconds int NOT NULL CHECK (jitter_seconds BETWEEN 0 AND 3600),
   enabled int NOT NULL CHECK (enabled IN (0,1))
 );
+ALTER TABLE schedules ADD COLUMN IF NOT EXISTS lookback_days int NOT NULL DEFAULT 0 CHECK (lookback_days BETWEEN 0 AND 90);
 CREATE TABLE IF NOT EXISTS runs (
   id text PRIMARY KEY, schedule_name text, scheduled_for bigint,
   started_at bigint NOT NULL, finished_at bigint, status text NOT NULL,
   source text, order_count int, new_order_count int, error text,
   UNIQUE(schedule_name, scheduled_for)
 );
-CREATE INDEX IF NOT EXISTS runs_by_time ON runs(started_at DESC);
+CREATE INDEX IF NOT EXISTS runs_history_cursor ON runs(started_at DESC,id DESC);
 CREATE TABLE IF NOT EXISTS affiliate_orders (
   order_id text PRIMARY KEY, status text, ordered_at text, commission_vnd numeric,
   first_seen_at bigint NOT NULL, last_seen_at bigint NOT NULL
@@ -30,6 +31,7 @@ CREATE INDEX IF NOT EXISTS pending ON deliveries(run_id,id) WHERE sent_at IS NUL
 ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS channel text NOT NULL DEFAULT 'telegram';
 ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS target text NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS pending_by_channel ON deliveries(channel,id) WHERE sent_at IS NULL;
+CREATE INDEX IF NOT EXISTS deliveries_report_files ON deliveries(run_id,content) WHERE kind='document';
 CREATE TABLE IF NOT EXISTS notification_channels (
   channel text PRIMARY KEY,
   enabled boolean NOT NULL,

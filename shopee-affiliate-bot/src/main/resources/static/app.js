@@ -16,7 +16,7 @@ function openEditor(data) {
     fields.editing.value = String(!!data);
     byId('title').textContent = data ? 'Sửa lịch' : 'Thêm lịch';
     if (data) {
-        for (const key of ['name','cron','zone','jitter']) fields[key].value = data[key];
+        for (const key of ['name','cron','zone','jitter','lookbackDays']) fields[key].value = data[key];
         const cron = data.cron.trim().split(/\s+/);
         if (cron.length === 5) cron.unshift('0');
         const [s,m,h,dom,month,week] = cron;
@@ -32,9 +32,15 @@ function openEditor(data) {
             }
         }
     }
+    byId('schedule-options').open = false;
+    updateZoneLabel();
     updateMode();
     editor.showModal();
 }
+function updateZoneLabel() {
+    byId('schedule-zone-label').textContent = fields.zone.value.trim() || fields.zone.defaultValue;
+}
+fields.zone.addEventListener('input',updateZoneLabel);
 byId('add').onclick = () => openEditor();
 document.querySelectorAll('.edit').forEach(btn => btn.onclick = () => openEditor(btn.dataset));
 document.querySelectorAll('[data-close]').forEach(btn => btn.onclick = () => editor.close());
@@ -61,6 +67,49 @@ document.querySelectorAll('button[value=delete][name=action]').forEach(btn => bt
     removeDialog.onclose = () => { if (removeDialog.returnValue === 'delete') btn.form.requestSubmit(btn); };
     removeDialog.showModal();
 });
+const historyRows = byId('history-rows'), historyStatus = byId('history-status');
+let historyBrowsing = false;
+const historyObserver = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
+    for (const entry of entries) if (entry.isIntersecting) loadHistory(entry.target);
+}, {rootMargin: '120px'}) : null;
+
+function watchHistory() {
+    const next = historyRows.querySelector('[data-history-next]');
+    if (next) historyObserver?.observe(next);
+}
+
+async function loadHistory(button) {
+    if (button.disabled || !button.isConnected) return;
+    const restoreFocus = document.activeElement === button;
+    historyBrowsing = true;
+    historyObserver?.unobserve(button);
+    button.disabled = true;
+    historyStatus.textContent = 'Đang tải lịch sử…';
+    try {
+        const response = await fetch(button.dataset.historyNext);
+        if (response.redirected) {
+            location.assign(response.url);
+            return;
+        }
+        if (!response.ok) throw new Error('History request failed');
+        const page = document.createElement('template');
+        page.innerHTML = await response.text();
+        button.closest('.history-more').remove();
+        historyRows.append(page.content);
+        if (restoreFocus) historyRows.querySelector('[data-history-next]')?.focus({preventScroll: true});
+        historyStatus.textContent = '';
+        watchHistory();
+    } catch (error) {
+        button.disabled = false;
+        historyStatus.textContent = 'Chưa tải được lịch sử. Bấm Tải thêm để thử lại.';
+    }
+}
+
+historyRows.addEventListener('click',event => {
+    const button = event.target.closest('[data-history-next]');
+    if (button) loadHistory(button);
+});
+watchHistory();
 if (byId('history').dataset.busy === 'true') setInterval(() => {
-    if (!document.querySelector('dialog[open]')) location.reload();
+    if (!historyBrowsing && !document.querySelector('dialog[open]')) location.reload();
 },5000);

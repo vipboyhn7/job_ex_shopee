@@ -1,0 +1,12 @@
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="page">
+<article class="run" th:each="r : ${runs}">
+<div><strong th:text="${r.time}"></strong><small th:text="${r.schedule_name ?: 'Thủ công'}"></small></div>
+<span th:class="|${r.status} state|" th:text="${r.label}"></span>
+<span th:if="${r.order_count != null}" th:text="|${r.order_count} đơn · ${r.new_order_count} đơn mới|"></span>
+<div class="actions"><a th:each="file : ${r.links}" th:href="@{/reports/{name}(name=${file})}" th:text="${#strings.endsWith(file,'.csv') ? 'CSV' : 'Excel'}"></a></div>
+<p class="reason" th:if="${r.error}" th:text="${r.error}"></p>
+</article>
+<div class="history-more" th:if="${nextBefore != null}">
+<button type="button" class="btn outline" th:attr="data-history-next=@{/history(before=${nextBefore},beforeId=${nextBeforeId})}">Tải thêm 10 lượt</button>
+</div>
+</th:block>

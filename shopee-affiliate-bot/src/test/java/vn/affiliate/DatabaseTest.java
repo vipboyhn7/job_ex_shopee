@@ -4,6 +4,7 @@ import java.nio.file.*;
 import java.sql.DriverManager;
 import java.math.BigDecimal;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.web.client.RestClient;
 import org.springframework.http.*;
 import org.springframework.test.web.client.MockRestServiceServer;
@@ -17,6 +18,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.*;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.ui.ExtendedModelMap;
 import static org.junit.jupiter.api.Assertions.*;
 
 @EnabledIfEnvironmentVariable(named="BOT_INTEGRATION",matches="true")
@@ -59,10 +61,15 @@ class DatabaseTest {
             migrate.run();
             assertThrows(IllegalStateException.class,migrate::run);
             var telegram = new Notifications(c,db,tx,new NotificationSettings(c,db),RestClient.create());
+            var scheduledPeriod = new AtomicReference<ReportPeriod>();
             var reports = new Reports(c,db,tx,new Shopee(c) {
                 @Override Report fetch() {
                     return new Report("api",List.of(new Order("old","done",null,null),
                         new Order("new","done",null,new BigDecimal("123.45"))),"today");
+                }
+                @Override Report fetch(ReportPeriod period) {
+                    scheduledPeriod.set(period);
+                    return fetch();
                 }
             },telegram) {
                 @Override boolean ready() { return true; }
@@ -100,9 +107,10 @@ class DatabaseTest {
                     planner.run(null);
                     assertEquals(1,planner.all().size());
                     assertFalse(planner.all().getFirst().enabled());
+                    assertEquals(0,planner.all().getFirst().lookbackDays());
                     if (i == 1) {
                         // Exercise the live refresh path without contacting Shopee.
-                        db.update("INSERT INTO schedules VALUES ('fast','* * * * * *','Asia/Ho_Chi_Minh',0,1)");
+                        db.update("INSERT INTO schedules VALUES ('fast','* * * * * *','Asia/Ho_Chi_Minh',0,1,7)");
                         planner.refresh();
                         long deadline = System.nanoTime()+5_000_000_000L;
                         while (db.queryForObject("SELECT COUNT(*) FROM runs WHERE schedule_name='fast' AND status='succeeded'",Integer.class) == 0
@@ -111,6 +119,8 @@ class DatabaseTest {
                         planner.refresh();
                         int n = db.queryForObject("SELECT COUNT(*) FROM runs WHERE schedule_name='fast'",Integer.class);
                         assertTrue(n>0);
+                        assertNotNull(scheduledPeriod.get());
+                        assertEquals(6,java.time.temporal.ChronoUnit.DAYS.between(scheduledPeriod.get().from(),scheduledPeriod.get().to()));
                         Thread.sleep(1200);
                         assertEquals(n,db.queryForObject("SELECT COUNT(*) FROM runs WHERE schedule_name='fast'",Integer.class));
                     }
@@ -151,6 +161,20 @@ class DatabaseTest {
             notifications.deliver(false);
             channelMock.verify();
             assertEquals(3,db.queryForObject("SELECT count(*) FROM deliveries WHERE run_id=? AND sent_at IS NOT NULL",Integer.class,runId));
+
+            for (int i=0; i<25; i++) db.update("INSERT INTO runs(id,started_at,status) VALUES (?,100,'failed')","tie-%02d".formatted(i));
+            var dashboard = new Dashboard(db,new Planner(db,c,reports,notifications,tx),reports,channels,c);
+            var first = new ExtendedModelMap();
+            // The supplied cursor precedes all rows with identical timestamps.
+            dashboard.history(101L,"start",first);
+            var firstRows = (List<?>)first.get("runs");
+            assertEquals(10,firstRows.size());
+            assertEquals("tie-15",first.get("nextBeforeId"));
+            var second = new ExtendedModelMap();
+            dashboard.history((Long)first.get("nextBefore"),(String)first.get("nextBeforeId"),second);
+            assertEquals(10,((List<?>)second.get("runs")).size());
+            assertEquals("tie-05",second.get("nextBeforeId"));
+            assertTrue(Collections.disjoint(firstRows,(List<?>)second.get("runs")));
         } finally { root.execute("DROP SCHEMA "+schema+" CASCADE"); }
     }
 }

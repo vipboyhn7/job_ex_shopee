@@ -17,11 +17,13 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
 @ConditionalOnWebApplication
 class Dashboard {
+    private static final int HISTORY_PAGE_SIZE = 10;
     private final JdbcTemplate db;
     private final Planner planner;
     private final Reports reports;
@@ -60,13 +62,35 @@ class Dashboard {
         model.addAttribute("ready",reports.ready());
         model.addAttribute("busy",planner.busy());
         model.addAttribute("zone",c.zone().getId());
+        model.addAttribute("defaultScheduleZone",Schedule.DEFAULT_ZONE);
         model.addAttribute("format",c.format().equals("both") ? "CSV + Excel" : c.format().toUpperCase(Locale.ROOT));
         model.addAttribute("latestReportDay",LocalDate.now(c.zone()).minusDays(1));
         model.addAttribute("pending",db.queryForObject("SELECT count(*) FROM deliveries WHERE sent_at IS NULL",Long.class));
-        var runs = db.queryForList("""
+        loadHistory(model,null,null);
+        return "dashboard";
+    }
+
+    @GetMapping("/history")
+    String history(@RequestParam Long before, @RequestParam String beforeId, Model model) {
+        if (beforeId.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        loadHistory(model,before,beforeId);
+        return "history :: page";
+    }
+
+    private void loadHistory(Model model, Long before, String beforeId) {
+        String sql = """
             SELECT r.*, (SELECT string_agg(DISTINCT content,',' ORDER BY content) FROM deliveries
-              WHERE run_id=r.id AND kind='document') AS files FROM runs r ORDER BY started_at DESC LIMIT 30
-            """);
+              WHERE run_id=r.id AND kind='document') AS files FROM runs r
+            """ + (before==null ? "" : "WHERE (started_at,id) < (?,?)\n")
+            + "ORDER BY started_at DESC,id DESC LIMIT ?";
+        var rows = before==null ? db.queryForList(sql,HISTORY_PAGE_SIZE+1)
+            : db.queryForList(sql,before,beforeId,HISTORY_PAGE_SIZE+1);
+        var runs = rows.subList(0,Math.min(rows.size(),HISTORY_PAGE_SIZE));
+        if (rows.size() > HISTORY_PAGE_SIZE) {
+            var cursor = runs.getLast();
+            model.addAttribute("nextBefore",cursor.get("started_at"));
+            model.addAttribute("nextBeforeId",cursor.get("id"));
+        }
         var states = Map.of("running","Đang chạy","succeeded","Thành công","failed","Thất bại","cancelled","Đã hủy","abandoned","Gián đoạn");
         for (var row : runs) {
             row.put("time",Instant.ofEpochMilli((long)row.get("started_at")).atZone(c.zone()).format(DateTimeFormatter.ofPattern("HH:mm · dd/MM/yyyy")));
@@ -74,7 +98,6 @@ class Dashboard {
             row.put("links",row.get("files") == null ? List.of() : Arrays.asList(row.get("files").toString().split(",")));
         }
         model.addAttribute("runs",runs);
-        return "dashboard";
     }
     @GetMapping("/notifications")
     String notifications(Model model) {
@@ -98,19 +121,24 @@ class Dashboard {
     }
     @PostMapping("/save")
     String save(@RequestParam String name, @RequestParam String cron, @RequestParam int jitter,
-                @RequestParam String zone, @RequestParam(defaultValue="false") boolean editing, RedirectAttributes flash) {
+                @RequestParam(defaultValue=Schedule.DEFAULT_ZONE) String zone,
+                @RequestParam(defaultValue="0") int lookbackDays,
+                @RequestParam(defaultValue="false") boolean editing, RedirectAttributes flash) {
         try {
-            var s = new Schedule(name.strip(),cron.strip(),zone,jitter,true);
+            var s = new Schedule(name.strip(),cron.strip(),zone.isBlank() ? Schedule.DEFAULT_ZONE : zone.strip(),
+                jitter,true,lookbackDays);
             int changed = editing
-                ? db.update("UPDATE schedules SET cron=?,time_zone=?,jitter_seconds=? WHERE name=?",s.cron(),s.zone(),s.jitter(),s.name())
-                : db.update("INSERT INTO schedules VALUES (?,?,?,?,1) ON CONFLICT DO NOTHING",s.name(),s.cron(),s.zone(),s.jitter());
+                ? db.update("UPDATE schedules SET cron=?,time_zone=?,jitter_seconds=?,lookback_days=? WHERE name=?",
+                    s.cron(),s.zone(),s.jitter(),s.lookbackDays(),s.name())
+                : db.update("INSERT INTO schedules(name,cron,time_zone,jitter_seconds,enabled,lookback_days) VALUES (?,?,?,?,1,?) ON CONFLICT DO NOTHING",
+                    s.name(),s.cron(),s.zone(),s.jitter(),s.lookbackDays());
             if (changed==0) flash.addFlashAttribute("error",editing ? "Lịch đã bị xóa." : "Tên lịch đã tồn tại.");
             else {
                 planner.refresh();
                 flash.addFlashAttribute("message","Đã lưu lịch "+s.name()+".");
             }
         } catch (IllegalArgumentException | DateTimeException e) {
-            flash.addFlashAttribute("error","Kiểm tra tên lịch, thời gian, múi giờ và độ trễ.");
+            flash.addFlashAttribute("error","Kiểm tra tên lịch, thời gian, múi giờ, độ trễ và số ngày của kỳ báo cáo.");
         }
         return "redirect:/";
     }

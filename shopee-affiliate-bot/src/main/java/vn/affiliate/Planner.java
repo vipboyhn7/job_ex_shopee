@@ -40,7 +40,7 @@ class Planner implements ApplicationRunner {
             if (db.update("INSERT INTO bot_meta VALUES ('initialized') ON CONFLICT DO NOTHING") == 1) {
                 Schedule seed = new Schedule("default",c.get("DEFAULT_CRON","0 8,12,20 * * *"),c.zone().getId(),
                     c.number("DEFAULT_JITTER_SECONDS",30,0,3600),true);
-                db.update("INSERT INTO schedules VALUES (?,?,?,?,1) ON CONFLICT DO NOTHING",
+                db.update("INSERT INTO schedules(name,cron,time_zone,jitter_seconds,enabled) VALUES (?,?,?,?,1) ON CONFLICT DO NOTHING",
                     seed.name(),seed.cron(),seed.zone(),seed.jitter());
             }
         });
@@ -56,7 +56,7 @@ class Planner implements ApplicationRunner {
     List<Schedule> all() {
         return db.query("SELECT * FROM schedules ORDER BY name",(rs,i) ->
             new Schedule(rs.getString("name"),rs.getString("cron"),rs.getString("time_zone"),
-                rs.getInt("jitter_seconds"),rs.getInt("enabled")==1));
+                rs.getInt("jitter_seconds"),rs.getInt("enabled")==1,rs.getInt("lookback_days")));
     }
     synchronized void refresh() {
         if (closed) return;
@@ -76,7 +76,7 @@ class Planner implements ApplicationRunner {
                 if (closed || !jobs.containsKey(schedule) || !all().contains(schedule)) return;
                 jobs.put(schedule,plan(schedule));
             }
-            if (reports.ready()) start(schedule.name(),tick.toEpochMilli());
+            if (reports.ready()) start(schedule.name(),tick.toEpochMilli(),schedule.periodAt(tick,c.zone()));
         },tick.plusMillis(delay));
     }
     boolean busy() { return busy.get(); }

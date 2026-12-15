@@ -8,10 +8,18 @@ import java.util.Arrays;
 
 import org.springframework.scheduling.support.CronExpression;
 
-public record Schedule(String name, String cron, String zone, int jitter, boolean enabled) {
+public record Schedule(String name, String cron, String zone, int jitter, boolean enabled, int lookbackDays) {
+    static final String DEFAULT_ZONE = "Asia/Ho_Chi_Minh";
+
+    public Schedule(String name, String cron, String zone, int jitter, boolean enabled) {
+        this(name,cron,zone,jitter,enabled,0);
+    }
+
     public Schedule {
         if (name == null || name.isBlank() || name.length() > 80 || jitter < 0 || jitter > 3600)
             throw new IllegalArgumentException("Tên lịch hoặc độ trễ không hợp lệ.");
+        if (lookbackDays < 0 || lookbackDays > 90)
+            throw new IllegalArgumentException("Số ngày của kỳ báo cáo phải từ 0 đến 90.");
         if (parse(cron).next(ZonedDateTime.now(ZoneId.of(zone))) == null)
             throw new IllegalArgumentException("Lịch không có lần chạy tiếp theo.");
     }
@@ -23,6 +31,12 @@ public record Schedule(String name, String cron, String zone, int jitter, boolea
 
     Instant after(Instant now) {
         return parse(cron).next(now.atZone(ZoneId.of(zone))).toInstant();
+    }
+
+    ReportPeriod periodAt(Instant tick, ZoneId reportZone) {
+        if (lookbackDays==0) return null;
+        var end = tick.atZone(reportZone).toLocalDate().minusDays(1);
+        return new ReportPeriod(end.minusDays(lookbackDays-1),end);
     }
 
     public String label() {

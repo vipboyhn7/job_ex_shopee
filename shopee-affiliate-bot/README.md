@@ -44,7 +44,8 @@ docker compose exec -T bot sh -c 'umask 077; cat > /app/data/session.enc.new && 
 
 - Chọn **Sửa** bên cạnh lịch `default` để thay các mốc 08:00, 12:00 và 20:00 giờ Việt Nam. Chọn 07:30 và nhập `13,21` vào ô giờ bổ sung để chạy lúc 07:30, 13:30 và 21:30. Dùng **Thêm lịch** nếu cần phút khác.
 - Chọn các ngày trong tuần hoặc đặt lặp mỗi 15 phút, 30 phút, mỗi giờ. Cron nâng cao chấp nhận 5 trường kiểu cũ hoặc 6 trường với giây ở đầu. Mỗi lịch có múi giờ riêng. Đặt độ trễ bằng 0 để bỏ khoảng chờ ngẫu nhiên.
-- Khi lưu, ứng dụng cập nhật lịch ngay. Thao tác sửa giữ nguyên trạng thái tạm dừng. Tạm dừng hoặc xóa không hủy báo cáo đang chạy. Trang lịch sử hiển thị 30 lượt gần nhất và liên kết tải tệp.
+- Trong **Kỳ báo cáo**, nhập số ngày gần nhất tính đến hết hôm qua, tối đa 90 ngày. Đặt `0` để dùng kỳ mặc định. Lịch mới mặc định theo múi giờ `Asia/Ho_Chi_Minh`.
+- Khi lưu, ứng dụng cập nhật lịch ngay. Thao tác sửa giữ nguyên trạng thái tạm dừng. Tạm dừng hoặc xóa không hủy báo cáo đang chạy. Lịch sử tải 10 lượt mỗi đợt và giữ liên kết tải tệp của từng lượt.
 - `DEFAULT_CRON` và `DEFAULT_JITTER_SECONDS` chỉ áp dụng lúc khởi tạo lần đầu. Bot đọc lại thay đổi ngoài giao diện sau mỗi `SCHEDULE_POLL_SECONDS` giây. Bot bỏ qua các mốc lúc ứng dụng dừng, thiếu tệp phiên hoặc đang lấy báo cáo. Thời gian hiển thị là mốc trước khi cộng độ trễ.
 - PostgreSQL dùng khóa tư vấn để tránh chạy chồng. Mỗi lần lưu đơn, lịch sử và hàng đợi nằm trong một giao dịch. Một đơn là mới khi mã đơn chưa có trong DB. Nếu chưa có hoa hồng cấp đơn, bot cộng hoa hồng cấp sản phẩm khi đủ các dòng.
 

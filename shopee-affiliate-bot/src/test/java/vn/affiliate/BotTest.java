@@ -123,4 +123,12 @@ class BotTest {
         assertThrows(IllegalArgumentException.class,() -> ReportPeriod.parse("2026-12-13","2026-12-15",latest));
         assertThrows(IllegalArgumentException.class,() -> ReportPeriod.parse(latest.minusDays(90).toString(),latest.toString(),latest));
     }
+    @Test void scheduledPeriodUsesTheLocalDayOfTheTick() {
+        var tick = Instant.parse("2026-12-15T16:59:00Z");
+        var zone = ZoneId.of("Asia/Ho_Chi_Minh");
+        var rolling = new Schedule("last-week","0 8 * * *",zone.getId(),120,true,7);
+        assertEquals(new ReportPeriod(LocalDate.of(2026,12,8),LocalDate.of(2026,12,14)),rolling.periodAt(tick,zone));
+        assertNull(new Schedule("default","0 8 * * *",zone.getId(),120,true).periodAt(tick,zone));
+        assertThrows(IllegalArgumentException.class,() -> new Schedule("long","0 8 * * *",zone.getId(),0,true,91));
+    }
 }

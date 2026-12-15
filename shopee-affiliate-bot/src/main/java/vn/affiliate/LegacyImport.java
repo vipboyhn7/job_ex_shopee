@@ -37,6 +37,7 @@ class LegacyImport {
                 var columns = db.queryForList("""
                         SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema()
                         AND table_name=? AND (table_name<>'deliveries' OR column_name NOT IN ('channel','target'))
+                        AND (table_name<>'schedules' OR column_name<>'lookback_days')
                         ORDER BY ordinal_position
                         """, String.class, table);
                 String names = String.join(",", columns);

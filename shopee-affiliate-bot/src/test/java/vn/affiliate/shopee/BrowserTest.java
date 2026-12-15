@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfEnvironmentVariable(named="BOT_INTEGRATION",matches="true")
 class BrowserTest {
     @Test void readsTheRequestedReportPeriod() throws Exception {
-        try (var pw = Playwright.create(); var browser = pw.chromium().launch(); var ctx = browser.newContext()) {
+        try (var pw = Playwright.create(); var browser = pw.chromium().launch(new BrowserType.LaunchOptions().setChannel("chromium")); var ctx = browser.newContext()) {
             ctx.setDefaultTimeout(3500);
             var settings = new Settings(Map.of("SHOPEE_REPORT_SOURCE","api", "SHOPEE_FROM_SELECTOR","#from",
                 "SHOPEE_TO_SELECTOR","#to", "SHOPEE_SEARCH_SELECTOR","#search"));
@@ -49,7 +49,7 @@ class BrowserTest {
     }
 
     @Test void reportsVerificationRedirectWhileWaitingForReportApi() {
-        try (var pw = Playwright.create(); var browser = pw.chromium().launch(); var ctx = browser.newContext()) {
+        try (var pw = Playwright.create(); var browser = pw.chromium().launch(new BrowserType.LaunchOptions().setChannel("chromium")); var ctx = browser.newContext()) {
             ctx.setDefaultTimeout(3500);
             ctx.route("https://affiliate.shopee.vn/report/conversion_report", route ->
                 route.fulfill(new Route.FulfillOptions().setContentType("text/html")
@@ -63,7 +63,7 @@ class BrowserTest {
     }
 
     @Test void mockedDashboard() throws Exception {
-        try (var pw = Playwright.create(); var browser = pw.chromium().launch(); var ctx = browser.newContext()) {
+        try (var pw = Playwright.create(); var browser = pw.chromium().launch(new BrowserType.LaunchOptions().setChannel("chromium")); var ctx = browser.newContext()) {
             ctx.setDefaultTimeout(3500);
             ctx.route("**/*", route -> {
                 var url = route.request().url();

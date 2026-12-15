@@ -32,7 +32,7 @@ public class Shopee {
         api = Pattern.compile(c.get("SHOPEE_API_PATH_REGEX","(?:^/api/v3/report/list|(?:^|/)get_conversion_report)/?$"),Pattern.CASE_INSENSITIVE);
     }
     private Browser browser(Playwright pw, boolean headless) {
-        return pw.chromium().launch(new BrowserType.LaunchOptions().setHeadless(headless)
+        return pw.chromium().launch(new BrowserType.LaunchOptions().setChannel("chromium").setHeadless(headless)
             .setChromiumSandbox(c.flag("SHOPEE_CHROMIUM_SANDBOX",true)).setTimeout(timeout));
     }
     private Browser.NewContextOptions options() {

@@ -28,7 +28,7 @@ Script tạo `.env.mac-worker` riêng cho thông tin kết nối nội bộ. Áp
 
 Mở **Kênh thông báo** trên trang quản trị để lưu token và ID người nhận, rồi bật từng kênh. Telegram và Zalo gửi tóm tắt cùng tệp báo cáo. Messenger gửi tóm tắt từ Facebook Page trong cửa sổ tương tác do Meta cho phép. Cấu hình Telegram từ `.env` được dùng cho đến khi lưu Telegram trên giao diện.
 
-**Chạy ngay** hiện trạng thái xuất báo cáo trong lúc xử lý. Khi xuất xong mà chưa bật kênh thông báo, trình duyệt tự tải CSV hoặc Excel theo định dạng đã chọn. Nếu xuất cả hai định dạng, CSV được tải trước và cả hai có liên kết trong lịch sử. Lịch sử cũng hiển thị thông báo đã gửi, đang chờ hoặc sẽ thử lại.
+**Chạy ngay** hiện trạng thái xuất báo cáo trong lúc xử lý. Tùy chọn **Tự tải báo cáo khi xong** được bật sẵn và dùng được khi có kênh thông báo. Nếu xuất cả hai định dạng, trình duyệt tự tải CSV và cả hai có liên kết trong lịch sử. Lịch sử cũng hiển thị thông báo đã gửi, đang chờ hoặc sẽ thử lại.
 
 PostgreSQL lưu token đã mã hóa bằng AES-GCM với khóa dẫn xuất từ `SESSION_ENCRYPTION_KEY` trên máy chạy bot. Giữ khóa khi phục hồi DB. Khi nhập token từ máy khác, truy cập qua HTTPS hoặc SSH tunnel. Khi nền tảng nhận tin nhưng phản hồi bị mất, lần gửi lại có thể tạo tin trùng.
 

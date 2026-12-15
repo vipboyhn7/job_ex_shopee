@@ -34,7 +34,7 @@ public class Dashboard {
 
     record RunView(String time, String scheduleName, String status, String label, Integer orderCount,
                    Integer newOrderCount, String error, List<String> links, String delivery) {}
-    record RunProgress(String status, String label, String detail, List<String> files, boolean autoDownload, boolean active) {}
+    record RunProgress(String status, String label, String detail, List<String> files, boolean active) {}
 
     private final ScheduleStore scheduleStore;
     private final RunHistory runHistory;
@@ -47,7 +47,8 @@ public class Dashboard {
     String login() { return "login"; }
 
     @GetMapping("/")
-    String dashboard(Model model) {
+    String dashboard(@RequestParam(required = false) UUID runId,
+                     @RequestParam(defaultValue = "false") boolean download, Model model) {
         var schedules = scheduleStore.all();
         model.addAttribute("schedules",schedules);
         model.addAttribute("active",schedules.stream().filter(Schedule::enabled).count());
@@ -58,6 +59,10 @@ public class Dashboard {
         model.addAttribute("format",c.format().equals("both") ? "CSV + Excel" : c.format().toUpperCase(Locale.ROOT));
         model.addAttribute("latestReportDay",LocalDate.now(c.zone()).minusDays(1));
         model.addAttribute("pending",outbox.pendingCount());
+        model.addAttribute("manualRunId", runId);
+        model.addAttribute("autoDownload", runId != null && download);
+        model.addAttribute("downloadSelected", runId == null
+            ? !Boolean.FALSE.equals(model.getAttribute("downloadPreference")) : download);
         loadHistory(model, null);
         return "dashboard";
     }
@@ -79,16 +84,15 @@ public class Dashboard {
         var run = runHistory.find(runId).orElse(null);
         RunProgress progress;
         if (run == null) {
-            progress = active ? new RunProgress("running", "Đang xuất báo cáo…", "", List.of(), false, true)
-                : new RunProgress("failed", "Lượt chạy chưa bắt đầu.", "Bạn có thể bấm Chạy ngay để thử lại.", List.of(), false, false);
+            progress = active ? new RunProgress("running", "Đang xuất báo cáo…", "", List.of(), true)
+                : new RunProgress("failed", "Lượt chạy chưa bắt đầu.", "Bạn có thể bấm Chạy ngay để thử lại.", List.of(), false);
         } else if (run.status().equals("succeeded")) {
-            progress = new RunProgress(run.status(), "Đã xuất báo cáo", run.delivery().label(), run.links(),
-                !run.delivery().hasNotifications(), active);
+            progress = new RunProgress(run.status(), "Đã xuất báo cáo", run.delivery().label(), run.links(), active);
         } else if (run.status().equals("running") && !active) {
-            progress = new RunProgress("abandoned", "Lượt xuất bị gián đoạn.", "", List.of(), false, false);
+            progress = new RunProgress("abandoned", "Lượt xuất bị gián đoạn.", "", List.of(), false);
         } else {
             String label = run.status().equals("running") ? "Đang xuất báo cáo…" : RUN_STATES.get(run.status());
-            progress = new RunProgress(run.status(), label, run.error(), List.of(), false, active);
+            progress = new RunProgress(run.status(), label, run.error(), List.of(), active);
         }
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(progress);
     }
@@ -138,13 +142,18 @@ public class Dashboard {
     }
     @PostMapping("/run")
     String run(@RequestParam(defaultValue="") String fromDate, @RequestParam(defaultValue="") String toDate,
+               @RequestParam(defaultValue="false") boolean download,
                RedirectAttributes flash) {
         flash.addFlashAttribute("fromDate",fromDate);
         flash.addFlashAttribute("toDate",toDate);
+        flash.addFlashAttribute("downloadPreference", download);
         try {
             var period = ReportPeriod.parse(fromDate,toDate,LocalDate.now(c.zone()).minusDays(1));
             String runId = planner.startManual(period);
-            if (runId != null) flash.addFlashAttribute("manualRunId", runId);
+            if (runId != null) {
+                flash.addAttribute("runId", runId);
+                flash.addAttribute("download", download);
+            }
             else flash.addFlashAttribute("error",reports.ready() ? "Bot đang bận." : "Cần đăng nhập Shopee trước.");
         } catch (IllegalArgumentException e) {
             flash.addFlashAttribute("error",e.getMessage());
@@ -156,7 +165,10 @@ public class Dashboard {
         var path = c.reports().resolve(file);
         if (!file.matches("[a-zA-Z0-9._-]+\\.(csv|xlsx)") || !Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS))
             return ResponseEntity.notFound().build();
-        return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\""+file+"\"")
+        var type = MediaType.parseMediaType(file.endsWith(".csv") ? "text/csv;charset=UTF-8"
+            : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        return ResponseEntity.ok().contentType(type)
+            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(file).build().toString())
             .body(new FileSystemResource(path));
     }
 }

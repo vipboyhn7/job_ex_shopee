@@ -31,7 +31,7 @@ COPY --from=build /app/runtime/lib ./runtime/lib
 # Serve the packaged noVNC static client through websockify, without noVNC's standalone server dependencies.
 RUN set -eu; \
     apt-get update; \
-    apt-get install -y --no-install-recommends libatomic1 openbox websockify x11vnc xauth xvfb; \
+    apt-get install -y --no-install-recommends libc6 libc-bin locales libatomic1 openbox websockify x11vnc xauth xvfb; \
     staging=$(mktemp -d); \
     chown _apt "$staging"; \
     (cd "$staging" && apt-get download novnc && dpkg-deb --extract ./*.deb .); \
@@ -39,6 +39,13 @@ RUN set -eu; \
     mv "$staging/usr/share/doc/novnc" /usr/share/doc/novnc; \
     rm -rf "$staging"; \
     java -cp 'runtime/lib/*' com.microsoft.playwright.CLI install --with-deps --no-shell chromium; \
+    for package in libc6 libc-bin locales; do \
+        version=$(dpkg-query -W -f='${Version}' "$package"); \
+        if ! dpkg --compare-versions "$version" ge 2.39-0ubuntu8.13; then \
+            echo "$package $version does not include the Ubuntu Noble fix for CVE-2026-136270" >&2; \
+            exit 1; \
+        fi; \
+    done; \
     chmod -R a+rX /ms-playwright; \
     rm -rf /var/lib/apt/lists/*; \
     useradd --create-home bot; \

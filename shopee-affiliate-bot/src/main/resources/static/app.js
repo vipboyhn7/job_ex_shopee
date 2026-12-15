@@ -114,6 +114,7 @@ const manualForm = byId('manual-run'), manualButton = byId('manual-run-button');
 const manualProgress = byId('manual-progress'), manualSpinner = byId('manual-spinner');
 const manualLabel = byId('manual-label'), manualDetail = byId('manual-detail'), downloads = byId('manual-downloads');
 const runStatusUrl = manualForm.dataset.runStatus;
+const autoDownload = manualForm.dataset.autoDownload === 'true';
 
 function showRunProgress(label, detail, active, failed = false) {
     manualProgress.hidden = false;
@@ -134,6 +135,12 @@ function reportLink(file) {
     link.className = 'btn outline';
     link.textContent = file.endsWith('.csv') ? 'Tải CSV' : 'Tải Excel';
     return link;
+}
+
+function clearRunParams(...names) {
+    const url = new URL(location.href);
+    for (const name of names) url.searchParams.delete(name);
+    window.history.replaceState(window.history.state, '', url);
 }
 
 async function refreshFirstHistoryPage() {
@@ -164,16 +171,21 @@ async function pollManualRun() {
         const result = await response.json();
         const failed = ['failed', 'cancelled', 'abandoned'].includes(result.status);
         showRunProgress(result.label, result.detail, result.active, failed);
+        let downloadUrl;
         if (!downloadsShown && result.files.length) {
             downloadsShown = true;
             const links = result.files.map(reportLink);
             downloads.replaceChildren(...links);
-            if (result.autoDownload) (links.find(link => link.download.endsWith('.csv')) ?? links[0]).click();
+            if (autoDownload) downloadUrl = (links.find(link => link.download.endsWith('.csv')) ?? links[0]).href;
         }
         if (!result.active) {
-            await refreshFirstHistoryPage();
-            return;
+            clearRunParams('runId', 'download');
+            refreshFirstHistoryPage();
+        } else if (downloadUrl) {
+            clearRunParams('download');
         }
+        if (downloadUrl) location.assign(downloadUrl);
+        if (!result.active) return;
     } catch {
         showRunProgress('Đang kiểm tra tiến độ…', 'Sẽ thử kết nối lại.', true);
     }

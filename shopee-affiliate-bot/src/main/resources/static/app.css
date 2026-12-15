@@ -86,6 +86,7 @@ small,.muted,.name{font-size:13px}
 @media(max-width:860px){.channels{grid-template-columns:minmax(0,1fr)}}
 .manual-run{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px 14px;align-items:end;margin-top:16px;padding:16px 20px}
 .manual-run label{margin:0}.manual-run button{min-height:42px}.manual-run small{grid-column:1/-1}
+.manual-run .manual-download-option{grid-column:1/-1;display:flex;align-items:center;gap:.5rem}
 @media(max-width:520px){.manual-run{grid-template-columns:repeat(2,minmax(0,1fr));padding:14px}.manual-run button{grid-column:1/-1;grid-row:3}}
 .schedule-options{margin-top:14px}.schedule-options .muted{display:inline;font-weight:400;margin-left:6px}
 .history-more{display:flex;justify-content:center;border-top:1px solid var(--line);padding:12px}

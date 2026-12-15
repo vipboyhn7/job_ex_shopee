@@ -15,7 +15,8 @@ docker_login() {
         *[!0-9]*|'') fail 'BOT_LOGIN_PORT phải là số cổng từ 1 đến 65535.' ;;
     esac
     [ "$port" -ge 1 ] 2>/dev/null && [ "$port" -le 65535 ] || fail 'BOT_LOGIN_PORT phải là số cổng từ 1 đến 65535.'
-    docker compose run --rm --no-deps --pull missing \
+    [ -e .env ] || ./setup.sh
+    docker compose run --rm --no-deps --pull always \
         -p "127.0.0.1:$port:6080" -e "BOT_LOGIN_PORT=$port" \
         --entrypoint sh bot -c '
             if [ ! -x /usr/local/bin/bot-docker-auth ]; then
@@ -25,6 +26,8 @@ docker_login() {
             exec xvfb-run -a -s "-screen 0 1366x900x24 -nolisten tcp" \
                 /usr/local/bin/bot-docker-auth java -jar runtime/bot.jar auth
         '
+    docker compose up -d --no-build --pull missing --wait --wait-timeout 90 bot
+    printf 'Trang quản trị: http://%s\n' "$(docker compose port bot 8080)"
 }
 
 case "${1:-}" in

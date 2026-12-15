@@ -41,6 +41,10 @@ article+article{border-top:1px solid var(--line)}
 .setup p{margin-top:10px;overflow-wrap:anywhere}
 summary{font-weight:600}
 .notice{background:#e3f5ef;color:#0b6246}
+.manual-progress .spinner-border{margin-right:.4rem}
+.manual-progress #manual-detail:not(:empty){display:block;margin-top:.25rem}
+.manual-progress #manual-downloads:not(:empty){margin-top:.5rem}
+.run .run-delivery{grid-column:1/-1}
 .error{background:#ffece7;color:#942817}
 dialog,.signin main{width:min(460px,calc(100% - 28px));padding:26px;color:inherit}
 dialog::backdrop{background:#11192466}

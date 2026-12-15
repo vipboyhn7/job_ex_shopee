@@ -9,7 +9,7 @@ import lombok.RequiredArgsConstructor;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationRunner;
@@ -28,7 +28,7 @@ public class Planner implements ApplicationRunner {
     private final Reports reports;
     private final Notifications notifications;
     private final ThreadPoolTaskScheduler timer = new ThreadPoolTaskScheduler();
-    private final AtomicBoolean busy = new AtomicBoolean();
+    private final AtomicReference<String> activeRun = new AtomicReference<>();
     private final Map<Schedule,ScheduledFuture<?>> jobs = new HashMap<>();
     private boolean closed;
 
@@ -65,18 +65,25 @@ public class Planner implements ApplicationRunner {
             if (reports.ready()) start(schedule.name(),tick.toEpochMilli(),schedule.periodAt(tick,c.zone()));
         },tick.plusMillis(delay));
     }
-    public boolean busy() { return busy.get(); }
-    public boolean start(String name, Long tick) {
-        return start(name,tick,null);
+    public boolean busy() { return activeRun.get() != null; }
+    public boolean active(String id) { return id.equals(activeRun.get()); }
+    public String startManual(ReportPeriod period) {
+        return start(null, null, period);
     }
-    public boolean start(String name, Long tick, ReportPeriod period) {
-        if (!reports.ready() || !busy.compareAndSet(false,true)) return false;
-        timer.execute(() -> {
-            try { reports.run(name,tick,period); }
-            catch (Exception ex) { log.warn("Lỗi khi chạy báo cáo ({})",ex.getClass().getSimpleName()); }
-            finally { busy.set(false); }
-        });
-        return true;
+    private String start(String name, Long tick, ReportPeriod period) {
+        String id = UUID.randomUUID().toString();
+        if (!reports.ready() || !activeRun.compareAndSet(null, id)) return null;
+        try {
+            timer.execute(() -> {
+                try { reports.run(id, name, tick, period); }
+                catch (Exception ex) { log.warn("Lỗi khi chạy báo cáo ({})",ex.getClass().getSimpleName()); }
+                finally { activeRun.compareAndSet(id, null); }
+            });
+            return id;
+        } catch (RejectedExecutionException e) {
+            activeRun.compareAndSet(id, null);
+            return null;
+        }
     }
     @PreDestroy
     public synchronized void stop() {

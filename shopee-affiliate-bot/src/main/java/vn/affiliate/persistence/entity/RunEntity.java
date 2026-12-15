@@ -23,4 +23,5 @@ public class RunEntity {
     private Integer orderCount;
     private Integer newOrderCount;
     private String error;
+    private String reportFiles;
 }

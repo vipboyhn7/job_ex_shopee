@@ -110,6 +110,77 @@ historyRows.addEventListener('click',event => {
     if (button) loadHistory(button);
 });
 watchHistory();
-if (byId('history').dataset.busy === 'true') setInterval(() => {
+const manualForm = byId('manual-run'), manualButton = byId('manual-run-button');
+const manualProgress = byId('manual-progress'), manualSpinner = byId('manual-spinner');
+const manualLabel = byId('manual-label'), manualDetail = byId('manual-detail'), downloads = byId('manual-downloads');
+const runStatusUrl = manualForm.dataset.runStatus;
+
+function showRunProgress(label, detail, active, failed = false) {
+    manualProgress.hidden = false;
+    manualProgress.classList.toggle('error', failed);
+    manualLabel.textContent = label;
+    manualDetail.textContent = detail ?? '';
+    manualSpinner.hidden = !active;
+    manualButton.disabled = active || manualForm.dataset.ready !== 'true';
+    manualButton.textContent = active ? 'Đang xuất…' : 'Chạy ngay';
+}
+
+manualForm.addEventListener('submit', () => showRunProgress('Đang xuất báo cáo…', '', true));
+
+function reportLink(file) {
+    const link = document.createElement('a');
+    link.href = '/reports/' + encodeURIComponent(file);
+    link.download = file;
+    link.className = 'btn outline';
+    link.textContent = file.endsWith('.csv') ? 'Tải CSV' : 'Tải Excel';
+    return link;
+}
+
+async function refreshFirstHistoryPage() {
+    if (historyBrowsing) return;
+    try {
+        const response = await fetch('/history', {cache: 'no-store'});
+        if (response.redirected || !response.ok || historyBrowsing) return;
+        const page = document.createElement('template');
+        page.innerHTML = await response.text();
+        if (historyBrowsing) return;
+        historyObserver?.disconnect();
+        historyRows.replaceChildren(page.content);
+        watchHistory();
+    } catch {
+        // The manual run status and its download links remain available.
+    }
+}
+
+let downloadsShown = false;
+async function pollManualRun() {
+    try {
+        const response = await fetch(runStatusUrl, {cache: 'no-store'});
+        if (response.redirected) {
+            location.assign(response.url);
+            return;
+        }
+        if (!response.ok) throw new Error('Run status request failed');
+        const result = await response.json();
+        const failed = ['failed', 'cancelled', 'abandoned'].includes(result.status);
+        showRunProgress(result.label, result.detail, result.active, failed);
+        if (!downloadsShown && result.files.length) {
+            downloadsShown = true;
+            const links = result.files.map(reportLink);
+            downloads.replaceChildren(...links);
+            if (result.autoDownload) (links.find(link => link.download.endsWith('.csv')) ?? links[0]).click();
+        }
+        if (!result.active) {
+            await refreshFirstHistoryPage();
+            return;
+        }
+    } catch {
+        showRunProgress('Đang kiểm tra tiến độ…', 'Sẽ thử kết nối lại.', true);
+    }
+    setTimeout(pollManualRun, 2000);
+}
+
+if (runStatusUrl) pollManualRun();
+else if (byId('history').dataset.busy === 'true') setInterval(() => {
     if (!historyBrowsing && !document.querySelector('dialog[open]')) location.reload();
 },5000);

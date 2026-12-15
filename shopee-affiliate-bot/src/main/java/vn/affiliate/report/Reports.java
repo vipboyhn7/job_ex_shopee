@@ -34,13 +34,15 @@ public class Reports {
         return run(name,tick,null);
     }
     public boolean run(String name, Long tick, ReportPeriod period) {
-        boolean ran = store.withRunLock(() -> collect(name, tick, period));
+        return run(UUID.randomUUID().toString(), name, tick, period);
+    }
+    public boolean run(String id, String name, Long tick, ReportPeriod period) {
+        boolean ran = store.withRunLock(() -> collect(id, name, tick, period));
         if (ran) notifications.deliver(false);
         return ran;
     }
 
-    private boolean collect(String name, Long tick, ReportPeriod period) {
-        String id = UUID.randomUUID().toString();
+    private boolean collect(String id, String name, Long tick, ReportPeriod period) {
         long now = System.currentTimeMillis();
         if (!store.begin(id, name, tick, now)) return false;
         var files = new ArrayList<Path>();
@@ -70,7 +72,7 @@ public class Reports {
             tx.executeWithoutResult(status -> {
                 store.fail(id, reason, System.currentTimeMillis());
                 notifications.enqueue(id,"text",cause instanceof ReportLoginRequired ? reason
-                    : "Không tạo được báo cáo Shopee. Xem lịch sử chạy.",false);
+                    : "Không tạo được báo cáo Shopee. Xem lịch sử chạy.");
             });
             throw new IllegalStateException(reason);
         }
@@ -79,9 +81,10 @@ public class Reports {
 
     private void save(String id, Report report, List<Path> files, long now) {
         int fresh = store.saveOrders(id, report, now);
-        store.complete(id, report, fresh, System.currentTimeMillis());
-        notifications.enqueue(id,"text",summary(report,fresh,now),true);
-        for (Path file : files) notifications.enqueue(id,"document",file.getFileName().toString(),true);
+        var names = files.stream().map(file -> file.getFileName().toString()).toList();
+        store.complete(id, report, fresh, System.currentTimeMillis(), String.join(",", names));
+        notifications.enqueue(id, "text", summary(report,fresh,now));
+        for (String name : names) notifications.enqueue(id, "document", name);
     }
     private String summary(Report report, int fresh, long now) {
         var orders = report.orders();

@@ -108,7 +108,12 @@ class DatabaseTest {
             assertEquals(3,db.queryForObject("SELECT count(*) FROM order_history",Integer.class));
             assertEquals(new BigDecimal("10.25"),db.queryForObject("SELECT commission_vnd FROM affiliate_orders WHERE order_id='old'",BigDecimal.class));
             assertEquals(new BigDecimal("123.450001"), db.queryForObject("SELECT commission_vnd FROM affiliate_orders WHERE order_id='new'", BigDecimal.class));
-            assertEquals(6,db.queryForObject("SELECT count(*) FROM deliveries WHERE id>12 AND sent_at IS NULL",Integer.class));
+            assertEquals(0,outbox.pendingCount());
+            assertEquals(0,db.queryForObject("SELECT count(*) FROM deliveries WHERE id>12",Integer.class));
+            var history = context.getBean(RunHistory.class);
+            var reportsWithoutChannels = history.page(null).entries().stream().filter(run -> run.links().size() == 2).toList();
+            assertEquals(2, reportsWithoutChannels.size());
+            assertTrue(reportsWithoutChannels.stream().noneMatch(run -> run.delivery().hasNotifications()));
             var builder = RestClient.builder();
             var mock = MockRestServiceServer.bindTo(builder).build();
             var testConfig = new Settings(Map.of("TELEGRAM_BOT_TOKEN","123:local","TELEGRAM_CHAT_ID","100","BOT_DATA_DIR",dir.toString()));
@@ -116,7 +121,9 @@ class DatabaseTest {
             String telegramUrl = "https://api.telegram.org/bot123:local/";
             mock.expect(requestTo(telegramUrl+"sendMessage")).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS)
                 .contentType(MediaType.APPLICATION_JSON).body("{\"ok\":false,\"error_code\":429,\"parameters\":{\"retry_after\":120}}"));
-            for (int i=0; i<2; i++) {
+            for (var run : reportsWithoutChannels) {
+                sender.enqueue(run.cursor().id(), "text", "summary");
+                for (var link : run.links()) sender.enqueue(run.cursor().id(), "document", link);
                 mock.expect(requestTo(telegramUrl+"sendMessage")).andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                     .andRespond(withSuccess("{\"ok\":true}",MediaType.APPLICATION_JSON));
                 for (int j=0; j<2; j++) mock.expect(requestTo(telegramUrl+"sendDocument"))
@@ -186,8 +193,8 @@ class DatabaseTest {
             var notifications = notifications(channelConfig, outbox, tx, channels, channelBuilder.build());
             String runId = "channels";
             db.update("INSERT INTO runs(id,started_at,status) VALUES (?,0,'succeeded')",runId);
-            notifications.enqueue(runId,"text","summary",true);
-            notifications.enqueue(runId,"document","fixture.csv",true);
+            notifications.enqueue(runId,"text","summary");
+            notifications.enqueue(runId,"document","fixture.csv");
             Files.writeString(dir.resolve("reports/fixture.csv"),"id\n");
             assertEquals(5,db.queryForObject("SELECT count(*) FROM deliveries WHERE run_id=?",Integer.class,runId));
             channelMock.expect(requestTo(telegramUrl+"sendMessage")).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS)
@@ -206,9 +213,10 @@ class DatabaseTest {
             channelMock.verify();
             assertEquals(3,db.queryForObject("SELECT count(*) FROM deliveries WHERE run_id=? AND sent_at IS NOT NULL",Integer.class,runId));
             assertEquals(1, db.queryForObject("SELECT count(*) FROM deliveries WHERE last_error='Telegram trả lỗi 429'", Integer.class));
+            assertEquals(3, history.find(runId).orElseThrow().delivery().sent());
+            assertEquals(1, history.find(runId).orElseThrow().delivery().retry());
 
             for (int i=0; i<25; i++) db.update("INSERT INTO runs(id,started_at,status) VALUES (?,100,'failed')","tie-%02d".formatted(i));
-            var history = context.getBean(RunHistory.class);
             var dashboard = new Dashboard(scheduleStore, history, outbox,
                 new Planner(scheduleStore, c, reports, notifications), reports, c);
             var first = new ExtendedModelMap();

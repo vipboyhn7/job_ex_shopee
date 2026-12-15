@@ -21,6 +21,6 @@ public class NotificationOutbox {
     }
 
     public long pendingCount() {
-        return repository.countBySentAtIsNull();
+        return repository.countPendingNotifications();
     }
 }

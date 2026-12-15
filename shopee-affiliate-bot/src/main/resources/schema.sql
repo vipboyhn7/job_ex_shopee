@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS runs (
   UNIQUE(schedule_name, scheduled_for)
 );
 CREATE INDEX IF NOT EXISTS runs_history_cursor ON runs(started_at DESC,id DESC);
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS report_files text;
 CREATE TABLE IF NOT EXISTS affiliate_orders (
   order_id text PRIMARY KEY, status text, ordered_at text, commission_vnd numeric,
   first_seen_at bigint NOT NULL, last_seen_at bigint NOT NULL
@@ -32,6 +33,7 @@ ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS channel text NOT NULL DEFAULT 't
 ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS target text NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS pending_by_channel ON deliveries(channel,id) WHERE sent_at IS NULL;
 CREATE INDEX IF NOT EXISTS deliveries_report_files ON deliveries(run_id,content) WHERE kind='document';
+CREATE INDEX IF NOT EXISTS deliveries_run_status ON deliveries(run_id,sent_at);
 CREATE TABLE IF NOT EXISTS notification_channels (
   channel text PRIMARY KEY,
   enabled boolean NOT NULL,

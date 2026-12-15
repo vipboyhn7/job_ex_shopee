@@ -33,7 +33,8 @@ public class Dashboard {
     private static final DateTimeFormatter RUN_TIME = DateTimeFormatter.ofPattern("HH:mm · dd/MM/yyyy");
 
     record RunView(String time, String scheduleName, String status, String label, Integer orderCount,
-                   Integer newOrderCount, String error, List<String> links) {}
+                   Integer newOrderCount, String error, List<String> links, String delivery) {}
+    record RunProgress(String status, String label, String detail, List<String> files, boolean autoDownload, boolean active) {}
 
     private final ScheduleStore scheduleStore;
     private final RunHistory runHistory;
@@ -62,10 +63,34 @@ public class Dashboard {
     }
 
     @GetMapping("/history")
-    public String history(@RequestParam Long before, @RequestParam String beforeId, Model model) {
-        if (beforeId.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        loadHistory(model, new RunHistory.Cursor(before, beforeId));
+    public String history(@RequestParam(required = false) Long before,
+                          @RequestParam(required = false) String beforeId, Model model) {
+        if ((before == null) != (beforeId == null) || beforeId != null && beforeId.isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        loadHistory(model, before == null ? null : new RunHistory.Cursor(before, beforeId));
         return "history :: page";
+    }
+
+    @GetMapping("/runs/{id}")
+    @ResponseBody
+    ResponseEntity<RunProgress> progress(@PathVariable UUID id) {
+        String runId = id.toString();
+        boolean active = planner.active(runId);
+        var run = runHistory.find(runId).orElse(null);
+        RunProgress progress;
+        if (run == null) {
+            progress = active ? new RunProgress("running", "Đang xuất báo cáo…", "", List.of(), false, true)
+                : new RunProgress("failed", "Lượt chạy chưa bắt đầu.", "Bạn có thể bấm Chạy ngay để thử lại.", List.of(), false, false);
+        } else if (run.status().equals("succeeded")) {
+            progress = new RunProgress(run.status(), "Đã xuất báo cáo", run.delivery().label(), run.links(),
+                !run.delivery().hasNotifications(), active);
+        } else if (run.status().equals("running") && !active) {
+            progress = new RunProgress("abandoned", "Lượt xuất bị gián đoạn.", "", List.of(), false, false);
+        } else {
+            String label = run.status().equals("running") ? "Đang xuất báo cáo…" : RUN_STATES.get(run.status());
+            progress = new RunProgress(run.status(), label, run.error(), List.of(), false, active);
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(progress);
     }
 
     private void loadHistory(Model model, RunHistory.Cursor before) {
@@ -77,7 +102,8 @@ public class Dashboard {
         var zone = c.zone();
         model.addAttribute("runs", page.entries().stream().map(run -> new RunView(
             RUN_TIME.format(Instant.ofEpochMilli(run.cursor().startedAt()).atZone(zone)), run.scheduleName(),
-            run.status(), RUN_STATES.get(run.status()), run.orderCount(), run.newOrderCount(), run.error(), run.links())).toList());
+            run.status(), RUN_STATES.get(run.status()), run.orderCount(), run.newOrderCount(), run.error(), run.links(),
+            run.status().equals("succeeded") || run.delivery().hasNotifications() ? run.delivery().label() : null)).toList());
     }
 
     @PostMapping("/save")
@@ -117,8 +143,8 @@ public class Dashboard {
         flash.addFlashAttribute("toDate",toDate);
         try {
             var period = ReportPeriod.parse(fromDate,toDate,LocalDate.now(c.zone()).minusDays(1));
-            if (planner.start(null,null,period)) flash.addFlashAttribute("message",period==null
-                ? "Đã yêu cầu chạy báo cáo." : "Đã yêu cầu chạy báo cáo kỳ " + period.label() + ".");
+            String runId = planner.startManual(period);
+            if (runId != null) flash.addFlashAttribute("manualRunId", runId);
             else flash.addFlashAttribute("error",reports.ready() ? "Bot đang bận." : "Cần đăng nhập Shopee trước.");
         } catch (IllegalArgumentException e) {
             flash.addFlashAttribute("error",e.getMessage());

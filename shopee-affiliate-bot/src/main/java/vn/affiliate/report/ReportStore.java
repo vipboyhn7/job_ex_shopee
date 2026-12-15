@@ -62,7 +62,7 @@ public class ReportStore {
         return fresh;
     }
 
-    void complete(String id, Report report, int fresh, long finishedAt) {
-        runs.complete(id, report.source(), report.orders().size(), fresh, finishedAt);
+    void complete(String id, Report report, int fresh, long finishedAt, String files) {
+        runs.complete(id, report.source(), report.orders().size(), fresh, finishedAt, files);
     }
 }

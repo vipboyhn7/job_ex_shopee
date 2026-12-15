@@ -24,12 +24,12 @@ public class Notifications {
         this.senders = senders.stream().collect(Collectors.toUnmodifiableMap(NotificationSender::channel, Function.identity()));
     }
 
-    public void enqueue(String run, String kind, String content, boolean keepTelegramHistory) {
+    public void enqueue(String run, String kind, String content) {
         for (var view : channels.views()) {
             var channel = Channel.valueOf(view.id());
             if (kind.equals("document") && !channel.files) continue;
-            if (!view.enabled() && !(keepTelegramHistory && channel == Channel.telegram)) continue;
-            outbox.enqueue(run, kind, content, channel, view.enabled() ? view.target() : "");
+            if (!view.enabled()) continue;
+            outbox.enqueue(run, kind, content, channel, view.target());
         }
     }
 

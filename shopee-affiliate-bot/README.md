@@ -4,37 +4,31 @@
 
 ## Chạy bằng Docker Compose
 
-Từ thư mục `shopee-affiliate-bot`, bật Docker và chạy các lệnh sau trên macOS hoặc Linux.
+### Ubuntu với Docker Compose
 
-```sh
-./setup.sh
-docker compose up -d --no-build --pull always
-docker compose logs -f bot
-```
-
-Mở [trang quản trị](http://127.0.0.1:8080). Tên mặc định là `admin`. Xem `ADMIN_PASSWORD` trong `.env`. Script tạo mật khẩu và khóa riêng bằng OpenSSL, giữ nguyên tệp nếu đã tồn tại. Nếu có `.env` từ bản cũ, bổ sung các biến còn thiếu ở cuối `.env.example`.
-
-Chạy lệnh sau để lưu phiên Shopee.
+Sau khi cài Docker Engine và Docker Compose, chạy lệnh này từ thư mục `shopee-affiliate-bot`.
 
 ```sh
 ./login.sh
 ```
 
-- **Ubuntu với Docker Compose** dùng Java, Chromium và màn hình ảo có sẵn trong image của bot. Mở đường dẫn `http://127.0.0.1:6080/vnc.html` và nhập mật khẩu tạm in trong terminal. Đăng nhập Shopee, hoàn tất xác minh rồi nhấn Enter ở terminal. Phiên mã hóa được lưu thẳng vào volume `affiliate-data`. Cửa sổ đăng nhập đóng khi lệnh kết thúc. Nếu cổng 6080 đang bận, chọn cổng khác bằng `BOT_LOGIN_PORT=6081 ./login.sh`.
-- **macOS hoặc chế độ `./login.sh --local`** cần JDK 25. Gradle cài Chromium cho máy hiện tại. Script lưu phiên ở `data/session.enc` rồi đồng bộ vào Docker nếu container bot đang chạy trên cùng máy.
-- **Ubuntu Server chỉ có SSH** có thể mở cửa sổ đăng nhập từ máy cá nhân qua `ssh -L 6080:127.0.0.1:6080 user@server`. Trong phiên SSH đó, chạy `./login.sh` rồi mở đường dẫn trên trình duyệt máy cá nhân. Cổng đăng nhập chỉ được công bố ở loopback. Bạn cũng có thể nhập tệp phiên theo hướng dẫn bên dưới.
+Script tạo `.env` bằng OpenSSL nếu còn thiếu và tải image đã build. Mở đường dẫn được in trong terminal, nhập mật khẩu tạm, đăng nhập Shopee và hoàn tất xác minh rồi nhấn Enter ở terminal. Script lưu phiên mã hóa vào volume `affiliate-data` và khởi động PostgreSQL cùng bot. Lượt lấy báo cáo trực tiếp trong Docker dùng Chromium có giao diện trên màn hình ảo.
 
-Sau khi lưu phiên, mở trang quản trị và bấm **Chạy ngay**. Chạy lại bước đăng nhập nếu Shopee yêu cầu xác minh. Giữ kín tệp phiên, `.env` và báo cáo.
+Nếu cổng 6080 đang bận, dùng `BOT_LOGIN_PORT=6081 ./login.sh`. Trên Ubuntu Server, có thể mở cửa sổ đăng nhập qua `ssh -L 6080:127.0.0.1:6080 user@server` rồi chạy `./login.sh` trong phiên SSH đó.
+
+Mở [trang quản trị](http://127.0.0.1:8080) và đăng nhập bằng tài khoản mặc định `admin` cùng `ADMIN_PASSWORD` trong `.env`. Chạy lại `./login.sh` khi Shopee yêu cầu xác minh lại. Giữ kín `.env`, tệp phiên và báo cáo.
 
 ### Dùng Chromium trên Mac với bot Docker
 
-Trên máy Mac đang chạy Docker Desktop, sau khi lưu phiên bằng `./login.sh`, chạy `sh install-mac-worker.sh`. Worker chạy khi bạn đăng nhập macOS và mở Chromium có giao diện khi đến lịch hoặc khi bấm **Chạy ngay**. Docker tiếp tục giữ lịch, ghi báo cáo và gửi Telegram.
+Trên Mac, `./login.sh` mặc định dùng JDK 25 và Chromium cục bộ. Nếu muốn bot Docker trên cùng máy lấy báo cáo bằng Chromium của macOS, chạy `./install-mac-worker.sh` sau khi lưu phiên. Worker được khởi động tự động khi bạn đăng nhập macOS.
 
-Script tạo `.env.mac-worker` riêng cho thông tin kết nối nội bộ. Áp dụng bằng `docker compose up -d --no-deps bot` với image có hỗ trợ worker. Khi phiên Shopee cần xác minh lại, `./login.sh` cập nhật phiên cho worker. Khi đổi bộ lọc Shopee trong `.env`, chạy lại `sh install-mac-worker.sh` để đồng bộ cấu hình sang Mac.
+Script tạo `.env.mac-worker` riêng cho thông tin kết nối nội bộ. Áp dụng bằng `docker compose up -d --no-build bot` với image có hỗ trợ worker và `.env` đã được tạo bằng `./setup.sh`. Khi phiên Shopee cần xác minh lại, `./login.sh` cập nhật phiên cho worker. Khi đổi bộ lọc Shopee trong `.env`, chạy lại `./install-mac-worker.sh` để đồng bộ cấu hình sang Mac.
 
 Để lấy báo cáo cho một kỳ riêng, chọn **Từ ngày** và **Đến ngày** rồi bấm **Chạy ngay**. Shopee cho chọn kỳ tối đa 90 ngày đến hết hôm qua. Lựa chọn chỉ áp dụng cho lượt chạy đó. Để trống hai ô để dùng kỳ mặc định. Các thiết lập nâng cao cho lịch tự động vẫn có thể khai báo riêng trong `.env`.
 
 Mở **Kênh thông báo** trên trang quản trị để lưu token và ID người nhận, rồi bật từng kênh. Telegram và Zalo gửi tóm tắt cùng tệp báo cáo. Messenger gửi tóm tắt từ Facebook Page trong cửa sổ tương tác do Meta cho phép. Cấu hình Telegram từ `.env` được dùng cho đến khi lưu Telegram trên giao diện.
+
+**Chạy ngay** hiện trạng thái xuất báo cáo trong lúc xử lý. Khi xuất xong mà chưa bật kênh thông báo, trình duyệt tự tải CSV hoặc Excel theo định dạng đã chọn. Nếu xuất cả hai định dạng, CSV được tải trước và cả hai có liên kết trong lịch sử. Lịch sử cũng hiển thị thông báo đã gửi, đang chờ hoặc sẽ thử lại.
 
 PostgreSQL lưu token đã mã hóa bằng AES-GCM với khóa dẫn xuất từ `SESSION_ENCRYPTION_KEY` trên máy chạy bot. Giữ khóa khi phục hồi DB. Khi nhập token từ máy khác, truy cập qua HTTPS hoặc SSH tunnel. Khi nền tảng nhận tin nhưng phản hồi bị mất, lần gửi lại có thể tạo tin trùng.
 

@@ -5,6 +5,7 @@
 <span th:if="${r.orderCount != null}" th:text="|${r.orderCount} đơn · ${r.newOrderCount} đơn mới|"></span>
 <div class="actions"><a th:each="file : ${r.links}" th:href="@{/reports/{name}(name=${file})}" th:text="${#strings.endsWith(file,'.csv') ? 'CSV' : 'Excel'}"></a></div>
 <p class="reason" th:if="${r.error}" th:text="${r.error}"></p>
+<small class="run-delivery" th:if="${r.delivery}" th:text="${r.delivery}"></small>
 </article>
 <div class="history-more" th:if="${nextBefore != null}">
 <button type="button" class="btn outline" th:attr="data-history-next=@{/history(before=${nextBefore},beforeId=${nextBeforeId})}">Tải thêm 10 lượt</button>

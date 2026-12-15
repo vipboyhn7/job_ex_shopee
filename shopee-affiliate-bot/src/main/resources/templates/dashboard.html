@@ -23,12 +23,20 @@
 <details><summary>Đăng nhập Shopee để bắt đầu lấy báo cáo</summary>
 <p>Chạy <code>./login.sh</code> trên máy tính, đăng nhập trong Chromium rồi nhấn Enter trong terminal. Tải lại trang khi hoàn tất.</p>
 </details></div>
-<form th:action="@{/run}" method="post" class="panel manual-run" aria-label="Chọn kỳ báo cáo chạy ngay">
+<form th:action="@{/run}" method="post" class="panel manual-run" id="manual-run" aria-label="Chọn kỳ báo cáo chạy ngay"
+      th:attr="data-ready=${ready},data-run-status=${manualRunId == null ? null : '/runs/' + manualRunId}">
 <label>Từ ngày<input class="form-control" type="date" name="fromDate" th:value="${fromDate}" th:max="${latestReportDay}" aria-describedby="period-hint"></label>
 <label>Đến ngày<input class="form-control" type="date" name="toDate" th:value="${toDate}" th:max="${latestReportDay}" aria-describedby="period-hint"></label>
-<button class="btn outline" th:disabled="${!ready or busy}" th:text="${busy ? 'Đang chạy…' : 'Chạy ngay'}"></button>
+<button class="btn outline" id="manual-run-button" th:disabled="${!ready or busy or manualRunId != null}"
+        th:text="${busy or manualRunId != null ? 'Đang xuất…' : 'Chạy ngay'}"></button>
 <small id="period-hint">Tối đa 90 ngày, đến hết hôm qua. Để trống cả hai ô để dùng kỳ mặc định.</small>
 </form>
+<div class="notice manual-progress" id="manual-progress" role="status" th:hidden="${manualRunId == null}">
+<span id="manual-spinner" class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+<strong id="manual-label">Đang xuất báo cáo…</strong>
+<span id="manual-detail"></span>
+<div class="actions" id="manual-downloads"></div>
+</div>
 <section>
 <div class="bar heading"><h2>Khung giờ</h2><span class="muted" th:text="|${active} lịch đang bật|"></span></div>
 <div class="panel">

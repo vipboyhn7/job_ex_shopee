@@ -3,6 +3,11 @@ set -eu
 umask 077
 cd "$(dirname "$0")"
 
+if [ "$(uname -s)" != Darwin ]; then
+  printf '%s\n' 'Worker này dành cho macOS. Trên Ubuntu, chạy ./login.sh để đăng nhập và khởi động bot Docker.' >&2
+  exit 1
+fi
+
 java_home=$(/usr/libexec/java_home -v 25)
 if [ ! -s data/session.enc ]; then
   printf '%s\n' 'Chạy ./login.sh để lưu phiên Shopee trên Mac trước.' >&2

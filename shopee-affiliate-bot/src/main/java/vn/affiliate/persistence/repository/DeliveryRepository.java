@@ -15,5 +15,6 @@ public interface DeliveryRepository extends JpaRepository<DeliveryEntity, Long> 
         """, nativeQuery = true)
     Optional<DeliveryEntity> lockNext(String channel, String target, long deadline);
 
-    long countBySentAtIsNull();
+    @Query(value = "SELECT count(*) FROM deliveries WHERE sent_at IS NULL AND (target<>'' OR attempts>0)", nativeQuery = true)
+    long countPendingNotifications();
 }

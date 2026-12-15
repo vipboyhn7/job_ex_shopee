@@ -32,8 +32,18 @@ services:
       BOT_BIND: 0.0.0.0
       BOT_PORT: 8080
       DB_URL: jdbc:postgresql://db:5432/affiliate
-      SHOPEE_HEADLESS: "true"
+      SHOPEE_HEADLESS: ${SHOPEE_HEADLESS:-false}
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+      TINI_KILL_PROCESS_GROUP: "1"
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        if [ "$$SHOPEE_HEADLESS" = false ] && [ -z "$${BOT_REPORT_WORKER_URL:-}" ]; then
+          exec xvfb-run -a -s "-screen 0 1366x900x24 -nolisten tcp" java -jar runtime/bot.jar "$$@"
+        fi
+        exec java -jar runtime/bot.jar "$$@"
+      - bot
     ports:
       - "127.0.0.1:${BOT_PORT:-8080}:8080"
     security_opt:

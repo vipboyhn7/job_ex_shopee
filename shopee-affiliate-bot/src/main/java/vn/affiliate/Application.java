@@ -1,5 +1,12 @@
 package vn.affiliate;
 
+import vn.affiliate.config.Settings;
+import vn.affiliate.migration.LegacyImport;
+import vn.affiliate.notification.Notifications;
+import vn.affiliate.report.Reports;
+import vn.affiliate.shopee.ReportWorker;
+import vn.affiliate.shopee.Shopee;
+
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.SpringBootApplication;

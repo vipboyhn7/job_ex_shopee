@@ -9,36 +9,22 @@ fail() {
 }
 
 docker_login() {
-    [ "$(uname -s)" = Linux ] || fail 'Chế độ Docker cần phiên đồ họa X11 hoặc XWayland trên Linux.'
-    display=${DISPLAY:-}
-    case "$display" in
-        unix:*) display=${display#unix} ;;
-        :*) ;;
-        *) fail 'Mở terminal trên Ubuntu Desktop để đăng nhập. Với máy chỉ có SSH, xem cách nhập phiên trong README.' ;;
+    docker compose version >/dev/null 2>&1 || fail 'Cần Docker Engine và plugin Docker Compose v2. Kiểm tra bằng docker compose version, rồi chạy lại ./login.sh.'
+    port=${BOT_LOGIN_PORT:-6080}
+    case "$port" in
+        *[!0-9]*|'') fail 'BOT_LOGIN_PORT phải là số cổng từ 1 đến 65535.' ;;
     esac
-    display_number=${display#:}
-    display_number=${display_number%%.*}
-    [ -S "/tmp/.X11-unix/X$display_number" ] || fail 'Không tìm thấy socket X11 của phiên Ubuntu Desktop.'
-    command -v xauth >/dev/null 2>&1 || fail 'Cài xauth bằng sudo apt install xauth, rồi chạy lại ./login.sh.'
-
-    auth_dir=$(mktemp -d)
-    auth_file="$auth_dir/Xauthority"
-    trap 'rm -f "$auth_file"; rmdir "$auth_dir"' EXIT
-    trap 'exit 130' INT
-    trap 'exit 143' TERM
-    touch "$auth_file"
-    # Use one display cookie and allow the container hostname to differ.
-    cookie=$(xauth nlist "$display")
-    [ -n "$cookie" ] || fail 'Không đọc được cookie X11. Hãy chạy bằng tài khoản đang đăng nhập Ubuntu Desktop.'
-    printf '%s\n' "$cookie" | sed 's/^..../ffff/' | xauth -f "$auth_file" nmerge -
-    [ -s "$auth_file" ] || fail 'Không tạo được tệp xác thực X11 cho Chromium.'
-    # The private parent directory protects the cookie on the host. The bot user needs read access to the mount.
-    chmod 644 "$auth_file"
-
+    [ "$port" -ge 1 ] 2>/dev/null && [ "$port" -le 65535 ] || fail 'BOT_LOGIN_PORT phải là số cổng từ 1 đến 65535.'
     docker compose run --rm --no-deps --pull missing \
-        -e "DISPLAY=$display" -e XAUTHORITY=/tmp/bot.Xauthority \
-        -v /tmp/.X11-unix:/tmp/.X11-unix:ro -v "$auth_file:/tmp/bot.Xauthority:ro" \
-        bot auth
+        -p "127.0.0.1:$port:6080" -e "BOT_LOGIN_PORT=$port" \
+        --entrypoint sh bot -c '
+            if [ ! -x /usr/local/bin/bot-docker-auth ]; then
+                echo "Image cũ. Chạy docker compose pull bot, rồi thử lại ./login.sh." >&2
+                exit 1
+            fi
+            exec xvfb-run -a -s "-screen 0 1366x900x24 -nolisten tcp" \
+                /usr/local/bin/bot-docker-auth java -jar runtime/bot.jar auth
+        '
 }
 
 case "${1:-}" in
@@ -48,7 +34,7 @@ case "${1:-}" in
         ;;
     --local) ;;
     '')
-        if [ "$(uname -s)" = Linux ] && docker compose version >/dev/null 2>&1; then
+        if [ "$(uname -s)" = Linux ]; then
             docker_login
             exit 0
         fi

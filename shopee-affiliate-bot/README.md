@@ -14,15 +14,15 @@ docker compose logs -f bot
 
 Mở [trang quản trị](http://127.0.0.1:8080). Tên mặc định là `admin`. Xem `ADMIN_PASSWORD` trong `.env`. Script tạo mật khẩu và khóa riêng bằng OpenSSL, giữ nguyên tệp nếu đã tồn tại. Nếu có `.env` từ bản cũ, bổ sung các biến còn thiếu ở cuối `.env.example`.
 
-Chạy lệnh sau trong terminal trên máy có giao diện. Đăng nhập Shopee, hoàn tất xác minh trong Chromium rồi nhấn Enter ở terminal.
+Chạy lệnh sau để lưu phiên Shopee.
 
 ```sh
 ./login.sh
 ```
 
-- **Ubuntu Desktop với Docker Compose** dùng Java và Chromium có sẵn trong image của service `bot`. Phiên mã hóa được lưu thẳng vào volume `affiliate-data`. Chạy script bằng tài khoản đồ họa hiện tại. Nếu thiếu `xauth`, cài bằng `sudo apt install xauth`.
+- **Ubuntu với Docker Compose** dùng Java, Chromium và màn hình ảo có sẵn trong image của bot. Mở đường dẫn `http://127.0.0.1:6080/vnc.html` và nhập mật khẩu tạm in trong terminal. Đăng nhập Shopee, hoàn tất xác minh rồi nhấn Enter ở terminal. Phiên mã hóa được lưu thẳng vào volume `affiliate-data`. Cửa sổ đăng nhập đóng khi lệnh kết thúc. Nếu cổng 6080 đang bận, chọn cổng khác bằng `BOT_LOGIN_PORT=6081 ./login.sh`.
 - **macOS hoặc chế độ `./login.sh --local`** cần JDK 25. Gradle cài Chromium cho máy hiện tại. Script lưu phiên ở `data/session.enc` rồi đồng bộ vào Docker nếu container bot đang chạy trên cùng máy.
-- **Ubuntu Server chỉ có SSH** có thể nhận tệp phiên từ máy có giao diện theo hướng dẫn bên dưới. Dùng cùng `SESSION_ENCRYPTION_KEY` trên hai máy.
+- **Ubuntu Server chỉ có SSH** có thể mở cửa sổ đăng nhập từ máy cá nhân qua `ssh -L 6080:127.0.0.1:6080 user@server`. Trong phiên SSH đó, chạy `./login.sh` rồi mở đường dẫn trên trình duyệt máy cá nhân. Cổng đăng nhập chỉ được công bố ở loopback. Bạn cũng có thể nhập tệp phiên theo hướng dẫn bên dưới.
 
 Sau khi lưu phiên, mở trang quản trị và bấm **Chạy ngay**. Chạy lại bước đăng nhập nếu Shopee yêu cầu xác minh. Giữ kín tệp phiên, `.env` và báo cáo.
 

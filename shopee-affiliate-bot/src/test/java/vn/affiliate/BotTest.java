@@ -1,5 +1,18 @@
 package vn.affiliate;
 
+import vn.affiliate.config.Settings;
+import vn.affiliate.report.Order;
+import vn.affiliate.report.Report;
+import vn.affiliate.report.ReportPeriod;
+import vn.affiliate.schedule.Schedule;
+import vn.affiliate.shopee.ApiPages;
+import vn.affiliate.shopee.OrderParser;
+import vn.affiliate.shopee.ReportWorker;
+import vn.affiliate.shopee.SessionFile;
+import vn.affiliate.shopee.Shopee;
+import vn.affiliate.shopee.ShopeeReportSource;
+import vn.affiliate.shopee.Spreadsheets;
+
 import com.google.gson.JsonParser;
 import java.math.BigDecimal;
 import java.nio.file.*;
@@ -100,7 +113,7 @@ class BotTest {
         try {
             var url = "http://127.0.0.1:" + server.getAddress().getPort();
             var settings = new Settings(Map.of("BOT_REPORT_WORKER_URL", url, "BOT_REPORT_WORKER_TOKEN", token));
-            var report = new Shopee(settings).fetch(period);
+            var report = new ShopeeReportSource(settings, new Shopee(settings)).fetch(period);
             assertEquals(source,report);
             var csv = dir.resolve("worker.csv");
             Spreadsheets.write(csv,report.orders());

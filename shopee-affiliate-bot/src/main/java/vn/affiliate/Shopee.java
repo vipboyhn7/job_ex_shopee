@@ -25,7 +25,7 @@ class Shopee {
         this.c = c;
         reportUrl = c.url("SHOPEE_REPORT_URL","/report/conversion_report");
         timeout = 1000*c.number("SHOPEE_ACTION_TIMEOUT_SECONDS",25,1,300);
-        api = Pattern.compile(c.get("SHOPEE_API_PATH_REGEX","(?:^|/)get_conversion_report/?$"),Pattern.CASE_INSENSITIVE);
+        api = Pattern.compile(c.get("SHOPEE_API_PATH_REGEX","(?:^/api/v3/report/list|(?:^|/)get_conversion_report)/?$"),Pattern.CASE_INSENSITIVE);
     }
     static class LoginRequired extends IllegalStateException {
         LoginRequired() { super("Shopee yêu cầu đăng nhập hoặc xác minh để mở Báo cáo chuyển đổi. Kiểm tra trong trình duyệt và lưu lại phiên bằng ./login.sh."); }
@@ -100,14 +100,23 @@ class Shopee {
             return operation.equals(OrderParser.text(ApiPages.path(JsonParser.parseString(r.request().postData()),"operationName")));
         } catch (RuntimeException ignored) { return false; }
     }
-    private String response(Page page, Runnable action) {
-        var r = page.waitForResponse(candidate -> matches(candidate) || isVerificationNavigation(page,candidate),action);
+    private String response(Page page, Runnable action, ReportPeriod period) {
+        var r = page.waitForResponse(candidate -> matches(candidate) && matchesPeriod(candidate,period)
+            || isVerificationNavigation(page,candidate),action);
         if (isVerificationNavigation(page,r) || r.status()==401 || r.status()==403) throw new LoginRequired();
         check(page);
         if (!r.ok()) throw new IllegalStateException("API Shopee trả về HTTP " + r.status());
         var body = r.text();
         check(page);
         return body;
+    }
+    private boolean matchesPeriod(Response candidate, ReportPeriod period) {
+        var url = URI.create(candidate.url());
+        if (period==null || !url.getPath().matches("/api/v3/report/list/?")) return true;
+        var query = Arrays.asList(Objects.toString(url.getRawQuery(),"").split("&"));
+        long start = period.from().atStartOfDay(c.zone()).toEpochSecond();
+        long end = period.to().plusDays(1).atStartOfDay(c.zone()).toEpochSecond() - 1;
+        return query.contains("purchase_time_s=" + start) && query.contains("purchase_time_e=" + end);
     }
     private boolean isVerificationNavigation(Page page, Response response) {
         return isVerificationUrl(URI.create(response.url())) && response.request().isNavigationRequest()
@@ -121,45 +130,57 @@ class Shopee {
         input.blur();
     }
     Report fetch() throws Exception {
-        if (ReportWorker.configured(c)) return ReportWorker.fetch(c);
-        return fetch(c.flag("SHOPEE_HEADLESS",true));
+        return fetch(null);
     }
-    Report fetch(boolean headless) throws Exception {
+    Report fetch(ReportPeriod period) throws Exception {
+        if (ReportWorker.configured(c)) return ReportWorker.fetch(c,period);
+        return fetch(c.flag("SHOPEE_HEADLESS",true),period);
+    }
+    Report fetch(boolean headless, ReportPeriod period) throws Exception {
         String state = SessionFile.read(c);
         try (var pw = Playwright.create(); var browser = browser(pw,headless);
              var ctx = browser.newContext(options().setStorageState(state))) {
             ctx.setDefaultTimeout(timeout);
-            return collect(ctx);
+            return collect(ctx,period);
         }
     }
     Report collect(BrowserContext ctx) throws Exception {
+        return collect(ctx,null);
+    }
+    Report collect(BrowserContext ctx, ReportPeriod period) throws Exception {
         String mode = c.get("SHOPEE_REPORT_SOURCE","auto");
         if (!Set.of("auto","export","api").contains(mode)) throw new IllegalArgumentException("Kiểm tra SHOPEE_REPORT_SOURCE.");
         if (!mode.equals("api")) {
-            try (var page = ctx.newPage()) { return collectPage(page,false); }
+            try (var page = ctx.newPage()) { return collectPage(page,false,period); }
             catch (Exception e) {
                 if (!mode.equals("auto") || e instanceof LoginRequired || Thread.currentThread().isInterrupted()) throw e;
                 System.err.println("Không đọc được bản xuất. Đang thử API báo cáo.");
             }
         }
-        try (var page = ctx.newPage()) { return collectPage(page,true); }
+        try (var page = ctx.newPage()) { return collectPage(page,true,period); }
     }
-    private Report collectPage(Page p, boolean viaApi) throws Exception {
+    private Report collectPage(Page p, boolean viaApi, ReportPeriod period) throws Exception {
         try {
-            return readReport(p,viaApi);
+            return readReport(p,viaApi,period);
         } catch (PlaywrightException e) {
             // A navigation can discard a pending API response or download.
             if (isVerificationUrl(URI.create(p.url()))) throw new LoginRequired();
             throw e;
         }
     }
-    private Report readReport(Page p, boolean viaApi) throws Exception {
-        int days = c.number("SHOPEE_LOOKBACK_DAYS",0,0,90);
+    private Report readReport(Page p, boolean viaApi, ReportPeriod period) throws Exception {
+        int days = period==null ? c.number("SHOPEE_LOOKBACK_DAYS",0,0,90) : 0;
         String search = days > 0 ? c.required("SHOPEE_SEARCH_SELECTOR") : c.get("SHOPEE_SEARCH_SELECTOR");
         String busy = c.get("SHOPEE_REPORT_BUSY_SELECTOR");
         String range = "Bộ lọc mặc định trên Shopee";
         Runnable action = () -> open(p);
-        if (!search.isEmpty()) {
+        if (period != null) {
+            open(p);
+            applyPeriod(p,period);
+            range = period.label();
+            var searchButton = search.isEmpty() ? button(p,"^(tìm kiếm|search)$") : p.locator(search);
+            action = searchButton::click;
+        } else if (!search.isEmpty()) {
             open(p);
             if (days > 0) {
                 LocalDate to = LocalDate.now(c.zone()), from = to.minusDays(days-1);
@@ -173,13 +194,13 @@ class Shopee {
             var pages = new ApiPages(c);
             var next = c.get("SHOPEE_NEXT_SELECTOR").isEmpty() ? button(p,"^(next( page)?|trang (kế tiếp|tiếp theo))$")
                 .or(p.locator("[aria-label='Next Page'],[title='Next Page']")).first() : p.locator(c.get("SHOPEE_NEXT_SELECTOR"));
-            while (pages.add(ApiPages.decode(response(p,action)),next)) {
+            while (pages.add(ApiPages.decode(response(p,action,period)),next)) {
                 if (next.isDisabled()) throw new IllegalStateException("Không mở được trang tiếp theo.");
                 action = next::click;
             }
             return new Report("api",pages.orders(),range);
         }
-        if (!search.isEmpty() && busy.isEmpty()) ApiPages.decode(response(p,action));
+        if (period != null || !search.isEmpty() && busy.isEmpty()) ApiPages.decode(response(p,action,period));
         else action.run();
         if (!busy.isEmpty()) p.locator(busy).waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.HIDDEN));
         int wait = 1000*c.number("SHOPEE_EXPORT_TIMEOUT_SECONDS",90,1,600);
@@ -193,5 +214,51 @@ class Shopee {
         var name = download.suggestedFilename();
         String ext = name.substring(name.lastIndexOf('.')+1).toLowerCase(Locale.ROOT);
         return new Report(ext,Spreadsheets.read(c,download.path(),ext),range);
+    }
+
+    private void applyPeriod(Page page, ReportPeriod period) {
+        if (!c.get("SHOPEE_FROM_SELECTOR").isEmpty() || !c.get("SHOPEE_TO_SELECTOR").isEmpty()) {
+            fill(page,"SHOPEE_FROM_SELECTOR",period.from());
+            fill(page,"SHOPEE_TO_SELECTOR",period.to());
+            return;
+        }
+        var from = page.getByPlaceholder("Ngày bắt đầu",new Page.GetByPlaceholderOptions().setExact(true));
+        var to = page.getByPlaceholder("Ngày kết thúc",new Page.GetByPlaceholderOptions().setExact(true));
+        from.click();
+        pickDate(page,period.from());
+        pickDate(page,period.to());
+        var display = DateTimeFormatter.ofPattern("dd-MM-uuuu");
+        if (!from.inputValue().equals(period.from().format(display)) || !to.inputValue().equals(period.to().format(display)))
+            throw new IllegalStateException("Shopee chưa áp dụng đúng kỳ đã chọn.");
+    }
+
+    private void pickDate(Page page, LocalDate day) {
+        var panels = page.locator(".ant-calendar-range-part:visible");
+        panels.first().waitFor();
+        String title = day.getDayOfMonth() + " tháng " + day.getMonthValue() + " năm " + day.getYear();
+        var cell = panels.locator("td[title='" + title + "']:not(.ant-calendar-last-month-cell):not(.ant-calendar-next-month-btn-day)");
+        var month = YearMonth.from(day);
+        for (int moves = 0; moves < 12; moves++) {
+            if (cell.count() == 1) {
+                if (cell.and(page.locator(".ant-calendar-disabled-cell")).count() > 0) break;
+                cell.locator(".ant-calendar-date").click();
+                return;
+            }
+            var left = panels.first();
+            var right = panels.last();
+            Locator arrow;
+            if (month.isBefore(shownMonth(left))) arrow = left.locator(".ant-calendar-prev-month-btn");
+            else if (month.isAfter(shownMonth(right))) arrow = right.locator(".ant-calendar-next-month-btn");
+            else arrow = left.locator(".ant-calendar-next-month-btn");
+            if (!arrow.isVisible()) break;
+            arrow.click();
+        }
+        throw new IllegalArgumentException("Shopee không cho chọn ngày " + day + ". Hãy chọn kỳ khác.");
+    }
+
+    private YearMonth shownMonth(Locator panel) {
+        int year = Integer.parseInt(panel.locator(".ant-calendar-year-select").innerText().strip());
+        int month = Integer.parseInt(panel.locator(".ant-calendar-month-select").innerText().replaceAll("\\D", ""));
+        return YearMonth.of(year,month);
     }
 }

@@ -28,6 +28,8 @@ Trên máy Mac đang chạy Docker Desktop, sau khi lưu phiên bằng `./login.
 
 Script tạo `.env.mac-worker` riêng cho thông tin kết nối nội bộ. Áp dụng bằng `docker compose up -d --no-deps bot` với image có hỗ trợ worker. Khi phiên Shopee cần xác minh lại, `./login.sh` cập nhật phiên cho worker. Khi đổi bộ lọc Shopee trong `.env`, chạy lại `sh install-mac-worker.sh` để đồng bộ cấu hình sang Mac.
 
+Để lấy báo cáo cho một kỳ riêng, chọn **Từ ngày** và **Đến ngày** rồi bấm **Chạy ngay**. Shopee cho chọn kỳ tối đa 90 ngày đến hết hôm qua. Lựa chọn chỉ áp dụng cho lượt chạy đó. Để trống hai ô để dùng kỳ mặc định. Các thiết lập nâng cao cho lịch tự động vẫn có thể khai báo riêng trong `.env`.
+
 Mở **Kênh thông báo** trên trang quản trị để lưu token và ID người nhận, rồi bật từng kênh. Telegram và Zalo gửi tóm tắt cùng tệp báo cáo. Messenger gửi tóm tắt từ Facebook Page trong cửa sổ tương tác do Meta cho phép. Cấu hình Telegram từ `.env` được dùng cho đến khi lưu Telegram trên giao diện.
 
 PostgreSQL lưu token đã mã hóa bằng AES-GCM với khóa dẫn xuất từ `SESSION_ENCRYPTION_KEY` trên máy chạy bot. Giữ khóa khi phục hồi DB. Khi nhập token từ máy khác, truy cập qua HTTPS hoặc SSH tunnel. Khi nền tảng nhận tin nhưng phản hồi bị mất, lần gửi lại có thể tạo tin trùng.

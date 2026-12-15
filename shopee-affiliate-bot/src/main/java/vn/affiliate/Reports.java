@@ -33,6 +33,9 @@ class Reports {
     }
 
     boolean run(String name, Long tick) {
+        return run(name,tick,null);
+    }
+    boolean run(String name, Long tick, ReportPeriod period) {
         // Keep the advisory lock on one connection while committing run state separately.
         boolean ran = Boolean.TRUE.equals(db.execute((ConnectionCallback<Boolean>) connection -> {
             try (var statement = connection.createStatement()) {
@@ -40,7 +43,7 @@ class Reports {
                     if (!rs.next() || !rs.getBoolean(1)) return false;
                 }
                 try {
-                    return collect(name,tick);
+                    return collect(name,tick,period);
                 } finally {
                     statement.execute("SELECT pg_advisory_unlock(65711204)");
                 }
@@ -50,7 +53,7 @@ class Reports {
         return ran;
     }
 
-    private boolean collect(String name, Long tick) {
+    private boolean collect(String name, Long tick, ReportPeriod period) {
         String id = UUID.randomUUID().toString();
         long now = System.currentTimeMillis();
         db.update("UPDATE runs SET status='abandoned',finished_at=? WHERE status='running'",now);
@@ -60,7 +63,7 @@ class Reports {
             """,id,name,tick,now) == 0) return false;
         var files = new ArrayList<Path>();
         try {
-            FutureTask<Report> task = new FutureTask<>(shopee::fetch);
+            FutureTask<Report> task = new FutureTask<>(period==null ? shopee::fetch : () -> shopee.fetch(period));
             int seconds = c.number("BOT_RUN_TIMEOUT_SECONDS",600,10,7200);
             Thread.startVirtualThread(task);
             Report report;

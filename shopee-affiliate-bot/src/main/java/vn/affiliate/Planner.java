@@ -81,9 +81,12 @@ class Planner implements ApplicationRunner {
     }
     boolean busy() { return busy.get(); }
     boolean start(String name, Long tick) {
+        return start(name,tick,null);
+    }
+    boolean start(String name, Long tick, ReportPeriod period) {
         if (!reports.ready() || !busy.compareAndSet(false,true)) return false;
         timer.execute(() -> {
-            try { reports.run(name,tick); }
+            try { reports.run(name,tick,period); }
             catch (Exception ex) { log.warn("Lỗi khi chạy báo cáo ({})",ex.getClass().getSimpleName()); }
             finally { busy.set(false); }
         });

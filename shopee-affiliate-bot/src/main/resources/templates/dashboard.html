@@ -15,7 +15,6 @@
 <p class="muted"><span th:text="${zone}"></span> · <span th:text="${format}"></span></p></div>
 <div class="actions">
 <a class="btn outline" th:href="@{/notifications}">Kênh thông báo</a>
-<form th:action="@{/run}" method="post"><button class="btn outline" th:disabled="${!ready or busy}" th:text="${busy ? 'Đang chạy…' : 'Chạy ngay'}"></button></form>
 <button class="btn primary" id="add">+ Thêm lịch</button></div>
 </div>
 <p role="status" class="notice" th:if="${message}" th:text="${message}"></p>
@@ -24,6 +23,12 @@
 <details><summary>Đăng nhập Shopee để bắt đầu lấy báo cáo</summary>
 <p>Chạy <code>./login.sh</code> trên máy tính, đăng nhập trong Chromium rồi nhấn Enter trong terminal. Tải lại trang khi hoàn tất.</p>
 </details></div>
+<form th:action="@{/run}" method="post" class="panel manual-run" aria-label="Chọn kỳ báo cáo chạy ngay">
+<label>Từ ngày<input class="form-control" type="date" name="fromDate" th:value="${fromDate}" th:max="${latestReportDay}" aria-describedby="period-hint"></label>
+<label>Đến ngày<input class="form-control" type="date" name="toDate" th:value="${toDate}" th:max="${latestReportDay}" aria-describedby="period-hint"></label>
+<button class="btn outline" th:disabled="${!ready or busy}" th:text="${busy ? 'Đang chạy…' : 'Chạy ngay'}"></button>
+<small id="period-hint">Tối đa 90 ngày, đến hết hôm qua. Để trống cả hai ô để dùng kỳ mặc định.</small>
+</form>
 <section>
 <div class="bar heading"><h2>Khung giờ</h2><span class="muted" th:text="|${active} lịch đang bật|"></span></div>
 <div class="panel">

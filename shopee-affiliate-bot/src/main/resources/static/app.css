@@ -80,3 +80,6 @@ small,.muted,.name{font-size:13px}
 .channel-switch input{margin-top:0}
 .channel-security{margin-bottom:35px}
 @media(max-width:860px){.channels{grid-template-columns:minmax(0,1fr)}}
+.manual-run{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px 14px;align-items:end;margin-top:16px;padding:16px 20px}
+.manual-run label{margin:0}.manual-run button{min-height:42px}.manual-run small{grid-column:1/-1}
+@media(max-width:520px){.manual-run{grid-template-columns:repeat(2,minmax(0,1fr));padding:14px}.manual-run button{grid-column:1/-1;grid-row:3}}

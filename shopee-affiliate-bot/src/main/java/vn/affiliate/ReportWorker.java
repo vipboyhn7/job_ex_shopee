@@ -11,6 +11,8 @@ import java.net.http.*;
 import java.nio.file.*;
 import java.security.MessageDigest;
 import java.time.Duration;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -28,16 +30,19 @@ final class ReportWorker {
         return !config.get("BOT_REPORT_WORKER_URL").isEmpty();
     }
 
-    static Report fetch(Settings config) throws InterruptedException {
+    static Report fetch(Settings config, ReportPeriod period) throws InterruptedException {
         var address = URI.create(config.required("BOT_REPORT_WORKER_URL"));
         if (!"http".equals(address.getScheme()) || address.getHost() == null
                 || !Set.of("127.0.0.1", "host.docker.internal").contains(address.getHost())
                 || address.getUserInfo() != null || address.getPort() < 1)
             throw new IllegalArgumentException("Kiểm tra BOT_REPORT_WORKER_URL.");
+        var body = period==null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(
+            JSON.toJson(Map.of("from",period.from().toString(),"to",period.to().toString())));
         var request = HttpRequest.newBuilder(address.resolve(PATH))
             .header("Authorization", "Bearer " + token(config))
+            .header("Content-Type", "application/json")
             .timeout(Duration.ofSeconds(timeout(config)))
-            .POST(HttpRequest.BodyPublishers.noBody()).build();
+            .POST(body).build();
         HttpResponse<String> response;
         try {
             response = HTTP.send(request,HttpResponse.BodyHandlers.ofString(UTF_8));
@@ -47,6 +52,7 @@ final class ReportWorker {
             throw new IllegalStateException("Không kết nối được worker trên Mac. Kiểm tra phiên đăng nhập macOS và worker.");
         }
         switch (response.statusCode()) {
+            case 400 -> throw new IllegalArgumentException("Worker Mac từ chối kỳ báo cáo. Kiểm tra ngày đã chọn.");
             case 401 -> throw new IllegalStateException("Worker trên Mac từ chối khóa kết nối.");
             case 409 -> throw new Shopee.LoginRequired();
             case 503 -> throw new IllegalStateException("Worker trên Mac đang lấy báo cáo khác.");
@@ -57,6 +63,8 @@ final class ReportWorker {
         var report = JSON.fromJson(response.body(),Report.class);
         if (report == null || report.source() == null || report.range() == null || report.orders() == null)
             throw new IllegalStateException("Worker trên Mac trả báo cáo không hợp lệ.");
+        if (period != null && !period.label().equals(report.range()))
+            throw new IllegalStateException("Worker Mac chưa trả đúng kỳ đã chọn. Kiểm tra phiên bản worker.");
         return report;
     }
 
@@ -82,12 +90,19 @@ final class ReportWorker {
         var type = new TypeToken<Map<String,Object>>() {}.getType();
         var config = new Settings(JSON.fromJson(Files.readString(Path.of(CONFIG_FILE)),type));
         var shopee = new Shopee(config);
-        start(config.number("BOT_REPORT_WORKER_PORT",17832,1024,65535),token(config),timeout(config),
-            () -> shopee.fetch(false));
+        start(config.number("BOT_REPORT_WORKER_PORT",17832,1024,65535),token(config),timeout(config),config.zone(),
+            period -> shopee.fetch(false,period));
         System.out.println("Worker Chromium trên Mac đã sẵn sàng.");
     }
 
-    static HttpServer start(int port, String token, int timeout, Callable<Report> collector) throws IOException {
+    @FunctionalInterface
+    interface Collector {
+        Report fetch(ReportPeriod period) throws Exception;
+    }
+
+    private record Dates(String from, String to) {}
+
+    static HttpServer start(int port, String token, int timeout, ZoneId zone, Collector collector) throws IOException {
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1",port),0);
         var available = new Semaphore(1);
         var authorization = ("Bearer " + token).getBytes(UTF_8);
@@ -103,11 +118,22 @@ final class ReportWorker {
                     exchange.sendResponseHeaders(401,-1);
                     return;
                 }
+                ReportPeriod period;
+                try {
+                    var body = exchange.getRequestBody().readNBytes(1025);
+                    if (body.length > 1024) throw new IllegalArgumentException("Kỳ báo cáo không hợp lệ.");
+                    var dates = body.length==0 ? null : JSON.fromJson(new String(body,UTF_8),Dates.class);
+                    period = dates==null ? null : ReportPeriod.parse(java.util.Objects.toString(dates.from(),""),
+                        java.util.Objects.toString(dates.to(),""),LocalDate.now(zone).minusDays(1));
+                } catch (IllegalArgumentException | com.google.gson.JsonParseException e) {
+                    exchange.sendResponseHeaders(400,-1);
+                    return;
+                }
                 if (!available.tryAcquire()) {
                     exchange.sendResponseHeaders(503,-1);
                     return;
                 }
-                collect(exchange,timeout,collector,available);
+                collect(exchange,timeout,() -> collector.fetch(period),available);
             }
         });
         server.start();

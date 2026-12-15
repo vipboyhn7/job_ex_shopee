@@ -90,12 +90,17 @@ class BotTest {
     @Test void exportsOrdersReceivedFromMacWorker() throws Exception {
         String token = "a".repeat(64);
         var order = new Order("TEST-20261201", "confirmed", "2026-12-01", new BigDecimal("12500.50"));
-        var source = new Report("api", List.of(order), "2026-12-01 đến 2026-12-07");
-        var server = ReportWorker.start(0,token,10,() -> source);
+        var date = LocalDate.now(c.zone()).minusDays(1);
+        var period = new ReportPeriod(date.minusDays(6),date);
+        var source = new Report("api", List.of(order),period.label());
+        var server = ReportWorker.start(0,token,10,c.zone(),received -> {
+            assertEquals(period,received);
+            return source;
+        });
         try {
             var url = "http://127.0.0.1:" + server.getAddress().getPort();
             var settings = new Settings(Map.of("BOT_REPORT_WORKER_URL", url, "BOT_REPORT_WORKER_TOKEN", token));
-            var report = new Shopee(settings).fetch();
+            var report = new Shopee(settings).fetch(period);
             assertEquals(source,report);
             var csv = dir.resolve("worker.csv");
             Spreadsheets.write(csv,report.orders());
@@ -103,9 +108,19 @@ class BotTest {
             assertEquals(order.id(),saved.id());
             assertEquals(0,order.commission().compareTo(saved.commission()));
             var badToken = new Settings(Map.of("BOT_REPORT_WORKER_URL", url, "BOT_REPORT_WORKER_TOKEN", "b".repeat(64)));
-            assertThrows(IllegalStateException.class,() -> ReportWorker.fetch(badToken));
+            assertThrows(IllegalStateException.class,() -> ReportWorker.fetch(badToken,period));
         } finally {
             server.stop(0);
         }
+    }
+    @Test void validatesManualReportPeriods() {
+        var latest = LocalDate.of(2026,12,14);
+        assertNull(ReportPeriod.parse("","",latest));
+        assertEquals(new ReportPeriod(latest.minusDays(89),latest),
+            ReportPeriod.parse(latest.minusDays(89).toString(),latest.toString(),latest));
+        assertThrows(IllegalArgumentException.class,() -> ReportPeriod.parse("2026-12-13","",latest));
+        assertThrows(IllegalArgumentException.class,() -> ReportPeriod.parse("2026-12-10","2026-12-09",latest));
+        assertThrows(IllegalArgumentException.class,() -> ReportPeriod.parse("2026-12-13","2026-12-15",latest));
+        assertThrows(IllegalArgumentException.class,() -> ReportPeriod.parse(latest.minusDays(90).toString(),latest.toString(),latest));
     }
 }

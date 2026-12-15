@@ -61,6 +61,7 @@ class Dashboard {
         model.addAttribute("busy",planner.busy());
         model.addAttribute("zone",c.zone().getId());
         model.addAttribute("format",c.format().equals("both") ? "CSV + Excel" : c.format().toUpperCase(Locale.ROOT));
+        model.addAttribute("latestReportDay",LocalDate.now(c.zone()).minusDays(1));
         model.addAttribute("pending",db.queryForObject("SELECT count(*) FROM deliveries WHERE sent_at IS NULL",Long.class));
         var runs = db.queryForList("""
             SELECT r.*, (SELECT string_agg(DISTINCT content,',' ORDER BY content) FROM deliveries
@@ -125,9 +126,18 @@ class Dashboard {
         return "redirect:/";
     }
     @PostMapping("/run")
-    String run(RedirectAttributes flash) {
-        if (planner.start(null,null)) flash.addFlashAttribute("message","Đã yêu cầu chạy báo cáo.");
-        else flash.addFlashAttribute("error",reports.ready() ? "Bot đang bận." : "Cần đăng nhập Shopee trước.");
+    String run(@RequestParam(defaultValue="") String fromDate, @RequestParam(defaultValue="") String toDate,
+               RedirectAttributes flash) {
+        flash.addFlashAttribute("fromDate",fromDate);
+        flash.addFlashAttribute("toDate",toDate);
+        try {
+            var period = ReportPeriod.parse(fromDate,toDate,LocalDate.now(c.zone()).minusDays(1));
+            if (planner.start(null,null,period)) flash.addFlashAttribute("message",period==null
+                ? "Đã yêu cầu chạy báo cáo." : "Đã yêu cầu chạy báo cáo kỳ " + period.label() + ".");
+            else flash.addFlashAttribute("error",reports.ready() ? "Bot đang bận." : "Cần đăng nhập Shopee trước.");
+        } catch (IllegalArgumentException e) {
+            flash.addFlashAttribute("error",e.getMessage());
+        }
         return "redirect:/";
     }
     @GetMapping("/reports/{file}")

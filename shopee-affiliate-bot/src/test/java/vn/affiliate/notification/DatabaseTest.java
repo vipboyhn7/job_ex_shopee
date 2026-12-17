@@ -89,7 +89,8 @@ class DatabaseTest {
                 @Override public Report fetch(ReportPeriod period) {
                     scheduledPeriod.set(period);
                     return new Report("api", List.of(new Order("old", "done", null, null),
-                        new Order("new", "done", null, new BigDecimal("123.450001"))), "today");
+                        new Order("new", "done", null, new BigDecimal("123.450001"))), "today",
+                        "order_id,status,commission,product\r\nold,done,,A\r\nnew,done,123.450001,B\r\n");
                 }
             }, telegram);
             try (var connection = Objects.requireNonNull(db.getDataSource()).getConnection();
@@ -148,6 +149,34 @@ class DatabaseTest {
                 });
             }
             assertEquals(0, outbox.pendingCount());
+
+            var emptyReport = new Reports(c, context.getBean(ReportStore.class), tx, new ReportSource() {
+                @Override public boolean ready() { return true; }
+
+                @Override public Report fetch(ReportPeriod period) {
+                    return new Report("api", List.of(), "today", "\uFEFF");
+                }
+            }, sender);
+            String emptyId = UUID.randomUUID().toString();
+            mock.reset();
+            mock.expect(requestTo(telegramUrl+"sendMessage"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Shopee không trả đơn trong kỳ này")))
+                .andRespond(withSuccess("{\"ok\":true}",MediaType.APPLICATION_JSON));
+            for (int i = 0; i < 2; i++) {
+                mock.expect(requestTo(telegramUrl+"sendDocument"))
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.MULTIPART_FORM_DATA))
+                    .andRespond(withSuccess("{\"ok\":true}",MediaType.APPLICATION_JSON));
+            }
+            assertTrue(emptyReport.run(emptyId,null,null,null));
+            mock.verify();
+            var emptyResult = history.find(emptyId).orElseThrow();
+            assertTrue(emptyResult.emptyReport());
+            assertEquals(2, emptyResult.links().size());
+            String emptyCsv = emptyResult.links().stream().filter(link -> link.endsWith(".csv")).findFirst().orElseThrow();
+            assertEquals("\uFEFFChi tiết đơn hàng,Thông tin cửa hàng,Thông tin sản phẩm,Thông tin ưu đãi,Giá trị đơn hàng,Hoa hồng sản phẩm,Hoa hồng đơn hàng\r\n",
+                Files.readString(c.reports().resolve(emptyCsv)));
+            assertEquals(List.of("text","document","document"), db.queryForList(
+                "SELECT kind FROM deliveries WHERE run_id=? AND sent_at IS NOT NULL ORDER BY id", String.class,emptyId));
 
             var scheduleStore = context.getBean(ScheduleStore.class);
             for (int i=0; i<2; i++) {

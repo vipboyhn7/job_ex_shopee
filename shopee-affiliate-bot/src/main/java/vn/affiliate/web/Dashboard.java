@@ -11,6 +11,7 @@ import vn.affiliate.schedule.ScheduleStore;
 import vn.affiliate.shopee.Shopee;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import java.nio.file.*;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
@@ -25,11 +26,13 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
+@Slf4j
 @ConditionalOnWebApplication
 @RequiredArgsConstructor
 public class Dashboard {
     private static final Map<String, String> RUN_STATES = Map.of(
         "running", "Đang chạy", "succeeded", "Thành công", "failed", "Thất bại", "cancelled", "Đã hủy", "abandoned", "Gián đoạn");
+    private static final String EMPTY_REPORT = "Không có đơn trong kỳ báo cáo";
     private static final DateTimeFormatter RUN_TIME = DateTimeFormatter.ofPattern("HH:mm · dd/MM/yyyy");
 
     record RunView(String time, String scheduleName, String status, String label, Integer orderCount,
@@ -87,7 +90,10 @@ public class Dashboard {
             progress = active ? new RunProgress("running", "Đang xuất báo cáo…", "", List.of(), true)
                 : new RunProgress("failed", "Lượt chạy chưa bắt đầu.", "Bạn có thể bấm Chạy ngay để thử lại.", List.of(), false);
         } else if (run.status().equals("succeeded")) {
-            progress = new RunProgress(run.status(), "Đã xuất báo cáo", run.delivery().label(), run.links(), active);
+            String label = run.emptyReport() ? EMPTY_REPORT : "Đã xuất báo cáo";
+            String detail = run.links().isEmpty() && !run.delivery().hasNotifications()
+                ? "Lượt này chưa có tệp báo cáo." : run.delivery().label();
+            progress = new RunProgress(run.status(), label, detail, run.links(), active);
         } else if (run.status().equals("running") && !active) {
             progress = new RunProgress("abandoned", "Lượt xuất bị gián đoạn.", "", List.of(), false);
         } else {
@@ -106,8 +112,10 @@ public class Dashboard {
         var zone = c.zone();
         model.addAttribute("runs", page.entries().stream().map(run -> new RunView(
             RUN_TIME.format(Instant.ofEpochMilli(run.cursor().startedAt()).atZone(zone)), run.scheduleName(),
-            run.status(), RUN_STATES.get(run.status()), run.orderCount(), run.newOrderCount(), run.error(), run.links(),
-            run.status().equals("succeeded") || run.delivery().hasNotifications() ? run.delivery().label() : null)).toList());
+            run.status(), run.emptyReport() ? EMPTY_REPORT : RUN_STATES.get(run.status()),
+            run.orderCount(), run.newOrderCount(), run.error(), run.links(),
+            run.delivery().hasNotifications() || run.status().equals("succeeded") && !run.links().isEmpty()
+                ? run.delivery().label() : null)).toList());
     }
 
     @PostMapping("/save")
@@ -165,6 +173,7 @@ public class Dashboard {
         var path = c.reports().resolve(file);
         if (!file.matches("[a-zA-Z0-9._-]+\\.(csv|xlsx)") || !Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS))
             return ResponseEntity.notFound().build();
+        log.info("Trang quản trị yêu cầu tải tệp báo cáo tênTệp={}", file);
         var type = MediaType.parseMediaType(file.endsWith(".csv") ? "text/csv;charset=UTF-8"
             : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         return ResponseEntity.ok().contentType(type)

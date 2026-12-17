@@ -9,6 +9,8 @@ import vn.affiliate.report.ReportPeriod;
 import com.google.gson.JsonParser;
 import com.microsoft.playwright.*;
 import com.microsoft.playwright.options.*;
+import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import java.net.URI;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
@@ -17,6 +19,7 @@ import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 @Component
+@Slf4j
 public class Shopee {
     private static final Pattern VERIFICATION_PATH =
         Pattern.compile("(?:^|/)(login|signin|sign-in|captcha|verify)(?:/|$)",Pattern.CASE_INSENSITIVE);
@@ -32,8 +35,15 @@ public class Shopee {
         api = Pattern.compile(c.get("SHOPEE_API_PATH_REGEX","(?:^/api/v3/report/list|(?:^|/)get_conversion_report)/?$"),Pattern.CASE_INSENSITIVE);
     }
     private Browser browser(Playwright pw, boolean headless) {
-        return pw.chromium().launch(new BrowserType.LaunchOptions().setChannel("chromium").setHeadless(headless)
+        boolean mac = System.getProperty("os.name").startsWith("Mac");
+        String channel = mac ? c.get("SHOPEE_MAC_BROWSER_CHANNEL","chromium") : "chromium";
+        if (!Set.of("chromium","chrome").contains(channel))
+            throw new IllegalArgumentException("SHOPEE_MAC_BROWSER_CHANNEL phải là chromium hoặc chrome.");
+        var browser = pw.chromium().launch(new BrowserType.LaunchOptions().setChannel(channel).setHeadless(headless)
             .setChromiumSandbox(c.flag("SHOPEE_CHROMIUM_SANDBOX",true)).setTimeout(timeout));
+        log.info("Đã mở trình duyệt Shopee runId={} kênh={} phiênBản={} headless={}",
+            MDC.get("runId"), channel, browser.version(), headless);
+        return browser;
     }
     private Browser.NewContextOptions options() {
         return new Browser.NewContextOptions().setTimezoneId(c.zone().toString()).setLocale("vi-VN").setAcceptDownloads(true);
@@ -67,26 +77,39 @@ public class Shopee {
         check(page);
     }
     public void capture() throws Exception {
-        c.required("SESSION_ENCRYPTION_KEY");
-        try (var pw = Playwright.create(); var browser = browser(pw,false); var ctx = browser.newContext(options())) {
-            ctx.setDefaultTimeout(timeout);
-            navigate(ctx.newPage(),c.url("SHOPEE_LOGIN_URL","/"));
-            System.out.println("Đăng nhập và xác minh trong Chromium. Nhấn Enter tại đây khi hoàn tất.");
-            if (System.in.read() == -1) throw new IllegalStateException("Cần chạy trong terminal tương tác.");
-            var page = ctx.newPage();
-            open(page);
-            var ready = c.get("SHOPEE_REPORT_READY_SELECTOR");
-            var marker = !ready.isEmpty() ? page.locator(ready) :
-                exportButton(page).or(button(page,"^(tìm kiếm|search)$")).or(page.getByRole(AriaRole.HEADING,
-                    new Page.GetByRoleOptions().setName(Pattern.compile("báo cáo chuyển đổi|conversion report",Pattern.CASE_INSENSITIVE)))).first();
-            marker.waitFor();
-            check(page);
-            var state = ctx.storageState(new BrowserContext.StorageStateOptions().setIndexedDB(true));
-            var json = JsonParser.parseString(state).getAsJsonObject();
-            if (json.getAsJsonArray("cookies").isEmpty() && json.getAsJsonArray("origins").isEmpty())
-                throw new ReportLoginRequired();
-            SessionFile.save(c,state);
-            System.out.println("Đã lưu phiên đã mã hóa trong " + c.session());
+        log.info("Bắt đầu đăng nhập Shopee.");
+        String step = "kiểm tra khóa mã hóa phiên";
+        try {
+            c.required("SESSION_ENCRYPTION_KEY");
+            step = "mở Chromium và trang đăng nhập";
+            try (var pw = Playwright.create(); var browser = browser(pw,false); var ctx = browser.newContext(options())) {
+                ctx.setDefaultTimeout(timeout);
+                navigate(ctx.newPage(),c.url("SHOPEE_LOGIN_URL","/"));
+                step = "chờ xác minh trong trình duyệt";
+                log.info("Đang chờ bạn đăng nhập và xác minh trên Chromium.");
+                System.out.println("Nhấn Enter tại đây sau khi hoàn tất.");
+                if (System.in.read() == -1) throw new IllegalStateException("Cần chạy trong terminal tương tác.");
+                step = "kiểm tra quyền mở báo cáo chuyển đổi";
+                log.info("Đang kiểm tra phiên Shopee trên trang báo cáo chuyển đổi.");
+                var page = ctx.newPage();
+                open(page);
+                var ready = c.get("SHOPEE_REPORT_READY_SELECTOR");
+                var marker = !ready.isEmpty() ? page.locator(ready) :
+                    exportButton(page).or(button(page,"^(tìm kiếm|search)$")).or(page.getByRole(AriaRole.HEADING,
+                        new Page.GetByRoleOptions().setName(Pattern.compile("báo cáo chuyển đổi|conversion report",Pattern.CASE_INSENSITIVE)))).first();
+                marker.waitFor();
+                check(page);
+                step = "mã hóa và lưu phiên";
+                var state = ctx.storageState(new BrowserContext.StorageStateOptions().setIndexedDB(true));
+                var json = JsonParser.parseString(state).getAsJsonObject();
+                if (json.getAsJsonArray("cookies").isEmpty() && json.getAsJsonArray("origins").isEmpty())
+                    throw new ReportLoginRequired();
+                SessionFile.save(c,state);
+            }
+            log.info("Đăng nhập Shopee thành công. Đã lưu phiên mã hóa vào session.enc.");
+        } catch (Exception e) {
+            log.warn("Đăng nhập Shopee thất bại bước={} lỗi={}", step, e.getClass().getSimpleName());
+            throw e;
         }
     }
 
@@ -131,6 +154,7 @@ public class Shopee {
         input.blur();
     }
     Report fetch(boolean headless, ReportPeriod period) throws Exception {
+        log.debug("Đọc phiên đăng nhập Shopee runId={}", MDC.get("runId"));
         String state = SessionFile.read(c);
         try (var pw = Playwright.create(); var browser = browser(pw,headless);
              var ctx = browser.newContext(options().setStorageState(state))) {
@@ -144,11 +168,14 @@ public class Shopee {
     Report collect(BrowserContext ctx, ReportPeriod period) throws Exception {
         String mode = c.get("SHOPEE_REPORT_SOURCE","auto");
         if (!Set.of("auto","export","api").contains(mode)) throw new IllegalArgumentException("Kiểm tra SHOPEE_REPORT_SOURCE.");
+        String runId = MDC.get("runId");
+        log.info("Mở báo cáo chuyển đổi Shopee runId={} chếĐộ={}", runId, mode);
         if (!mode.equals("api")) {
             try (var page = ctx.newPage()) { return collectPage(page,false,period); }
             catch (Exception e) {
                 if (!mode.equals("auto") || e instanceof ReportLoginRequired || Thread.currentThread().isInterrupted()) throw e;
-                System.err.println("Không đọc được bản xuất. Đang thử API báo cáo.");
+                log.warn("Không lấy được tệp xuất Shopee runId={} lỗi={}. Đang thử API báo cáo.",
+                    runId, e.getClass().getSimpleName());
             }
         }
         try (var page = ctx.newPage()) { return collectPage(page,true,period); }
@@ -185,6 +212,7 @@ public class Shopee {
             action = () -> p.locator(search).click();
         }
         if (viaApi) {
+            log.info("Đọc các trang API Shopee runId={} kỳ={}", MDC.get("runId"), range);
             var pages = new ApiPages(c);
             var next = c.get("SHOPEE_NEXT_SELECTOR").isEmpty() ? button(p,"^(next( page)?|trang (kế tiếp|tiếp theo))$")
                 .or(p.locator("[aria-label='Next Page'],[title='Next Page']")).first() : p.locator(c.get("SHOPEE_NEXT_SELECTOR"));
@@ -192,12 +220,15 @@ public class Shopee {
                 if (next.isDisabled()) throw new IllegalStateException("Không mở được trang tiếp theo.");
                 action = next::click;
             }
-            return new Report("api",pages.orders(),range);
+            var orders = pages.orders();
+            List<String> emptyHeaders = orders.isEmpty() ? readReportHeaders(p) : List.of();
+            return new Report("api",orders,range,pages.csv(emptyHeaders));
         }
         if (period != null || !search.isEmpty() && busy.isEmpty()) ApiPages.decode(response(p,action,period));
         else action.run();
         if (!busy.isEmpty()) p.locator(busy).waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.HIDDEN));
         int wait = 1000*c.number("SHOPEE_EXPORT_TIMEOUT_SECONDS",90,1,600);
+        log.info("Chờ tải tệp xuất Shopee runId={} kỳ={}", MDC.get("runId"), range);
         var download = p.waitForDownload(new Page.WaitForDownloadOptions().setTimeout(wait), () -> {
             String selector = c.get("SHOPEE_EXPORT_SELECTOR");
             (selector.isEmpty() ? exportButton(p) : p.locator(selector)).click();
@@ -207,7 +238,35 @@ public class Shopee {
         check(p);
         var name = download.suggestedFilename();
         String ext = name.substring(name.lastIndexOf('.')+1).toLowerCase(Locale.ROOT);
-        return new Report(ext,Spreadsheets.read(c,download.path(),ext),range);
+        log.info("Đã tải tệp xuất Shopee runId={}. Đang đọc dữ liệu.", MDC.get("runId"));
+        return Spreadsheets.read(c,download.path(),ext,range);
+    }
+
+    private List<String> readReportHeaders(Page page) {
+        var headerRows = page.locator("thead tr").filter(new Locator.FilterOptions()
+            .setHasText(Pattern.compile("chi tiết đơn hàng|order details", Pattern.CASE_INSENSITIVE)));
+        try {
+            headerRows.first().waitFor(new Locator.WaitForOptions()
+                .setState(WaitForSelectorState.ATTACHED).setTimeout(Math.min(timeout, 4000)));
+        } catch (TimeoutError e) {
+            log.debug("Không thấy hàng tiêu đề Shopee runId={}. Sẽ dùng tiêu đề dự phòng.", MDC.get("runId"));
+            return List.of();
+        }
+
+        // Ant Design renders a shorter duplicate header for pinned columns.
+        // Read textContent so the label in the full row is included even if its cell is hidden.
+        List<String> headers = headerRows.all().stream()
+            .map(row -> row.locator(":scope > th").all().stream()
+                .map(cell -> {
+                    var title = cell.locator(".ant-table-column-title");
+                    String text = title.count() > 0 ? title.first().textContent() : cell.textContent();
+                    return Objects.toString(text, "").replaceAll("(?U)\\s+", " ").strip();
+                })
+                .filter(text -> !text.isEmpty()).toList())
+            .max(Comparator.comparingInt(List::size))
+            .orElse(List.of());
+        log.info("Đọc tiêu đề bảng Shopee runId={} sốCột={}", MDC.get("runId"), headers.size());
+        return headers;
     }
 
     private void applyPeriod(Page page, ReportPeriod period) {

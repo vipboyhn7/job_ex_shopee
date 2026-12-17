@@ -1,6 +1,8 @@
 package vn.affiliate.notification;
 
+import java.time.Instant;
 import java.util.List;
+import lombok.extern.slf4j.Slf4j;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -10,6 +12,7 @@ import vn.affiliate.notification.NotificationSettings.Channel;
 import vn.affiliate.notification.NotificationSettings.Destination;
 
 @Service
+@Slf4j
 public class Notifications {
     private final NotificationOutbox outbox;
     private final TransactionTemplate tx;
@@ -25,12 +28,17 @@ public class Notifications {
     }
 
     public void enqueue(String run, String kind, String content) {
+        int queued = 0;
         for (var view : channels.views()) {
             var channel = Channel.valueOf(view.id());
             if (kind.equals("document") && !channel.files) continue;
             if (!view.enabled()) continue;
             outbox.enqueue(run, kind, content, channel, view.target());
+            queued++;
+            log.info("Đã xếp hàng thông báo runId={} kênh={} loại={}", run, channel.label, kind);
         }
+        if (queued == 0 && kind.equals("text"))
+            log.info("Chưa bật kênh thông báo runId={}. Báo cáo có thể tải từ trang quản trị nếu đã được tạo.", run);
     }
 
     public void deliver(boolean force) {
@@ -41,6 +49,10 @@ public class Notifications {
                 Destination destination;
                 try { destination = channels.destination(channel); }
                 catch (IllegalStateException e) {
+                    if (force) log.warn("Không đọc được cấu hình kênh thông báo kênh={} lỗi={}",
+                        channel.label, e.getClass().getSimpleName());
+                    else log.debug("Không đọc được cấu hình kênh thông báo kênh={} lỗi={}",
+                        channel.label, e.getClass().getSimpleName());
                     failed = true;
                     break;
                 }
@@ -63,19 +75,33 @@ public class Notifications {
         if (delivery == null) return null;
         int retry = Math.min(900, 30 << Math.min(5, delivery.getAttempts()));
         var channel = destination.channel();
+        int attempt = delivery.getAttempts() + 1;
+        log.info("Đang gửi thông báo runId={} deliveryId={} kênh={} loại={} lầnThử={}",
+            delivery.getRunId(), delivery.getId(), channel.label, delivery.getKind(), attempt);
         String error = "Không kết nối được " + channel.label + " hoặc không đọc được tệp.";
+        String failure = "không có mã lỗi";
         try {
             var result = senders.get(channel).send(destination, delivery.getKind().equals("document"), delivery.getContent());
             if (result.sent()) {
                 delivery.markSent(System.currentTimeMillis());
+                log.info("Kênh đã nhận thông báo runId={} deliveryId={} kênh={} loại={} lầnThử={}",
+                    delivery.getRunId(), delivery.getId(), channel.label, delivery.getKind(), attempt);
                 return true;
             }
-            if (result.errorCode() != null) error = channel.label + " trả lỗi " + result.errorCode();
+            if (result.errorCode() != null) {
+                failure = "mã " + result.errorCode();
+                error = channel.label + " trả lỗi " + result.errorCode();
+            }
             if (result.retryAfterSeconds() != null) retry = Math.max(retry, result.retryAfterSeconds());
-        } catch (Exception ignored) {
-            // HTTP exceptions can include the secret token in the request URI.
+        } catch (Exception e) {
+            // HTTP exception messages can include the secret token in the request URI.
+            failure = e.getClass().getSimpleName();
         }
-        delivery.defer(error, System.currentTimeMillis() + 1000L * retry);
+        long retryAt = System.currentTimeMillis() + 1000L * retry;
+        delivery.defer(error, retryAt);
+        log.warn("Gửi thông báo thất bại runId={} deliveryId={} kênh={} loại={} lầnThử={} lỗi={} gửiLạiLúc={}",
+            delivery.getRunId(), delivery.getId(), channel.label, delivery.getKind(), attempt, failure,
+            Instant.ofEpochMilli(retryAt));
         return false;
     }
 }

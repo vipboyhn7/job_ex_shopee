@@ -6,7 +6,9 @@ import vn.affiliate.report.Order;
 import static vn.affiliate.common.JsonValues.path;
 
 import java.util.Arrays;
-import java.util.HashSet;
+import java.io.IOException;
+import java.io.StringWriter;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -25,7 +27,7 @@ public final class ApiPages {
             +
             "data.pageInfo data.page_info pagination pageInfo page_info data ").split(" ", -1);
     private final Settings config;
-    private final Set<JsonArray> seen = new HashSet<>();
+    private final Set<JsonArray> seen = new LinkedHashSet<>();
     private final OrderParser parser;
     private int count;
 
@@ -112,6 +114,34 @@ public final class ApiPages {
         if (more && (batch.isEmpty() || seen.size() >= config.number("SHOPEE_MAX_PAGES", 100, 1, 1000)))
             throw new IllegalStateException("Trang rỗng hoặc vượt giới hạn trang.");
         return more;
+    }
+
+    String csv(List<String> emptyHeaders) throws IOException {
+        var columns = new LinkedHashSet<String>();
+        for (var page : seen)
+            for (var row : page)
+                columns.addAll(row.getAsJsonObject().keySet());
+
+        var output = new StringWriter();
+        try (var csv = Spreadsheets.csvPrinter(output)) {
+            if (!columns.isEmpty()) {
+                Spreadsheets.printCsvRow(csv, columns);
+                for (var page : seen) {
+                    for (var row : page) {
+                        var cells = columns.stream().map(row.getAsJsonObject()::get).map(ApiPages::csvValue).toList();
+                        Spreadsheets.printCsvRow(csv, cells);
+                    }
+                }
+            } else if (!emptyHeaders.isEmpty()) {
+                Spreadsheets.printCsvRow(csv, emptyHeaders);
+            }
+        }
+        return output.toString();
+    }
+
+    private static String csvValue(JsonElement value) {
+        if (value == null || value.isJsonNull()) return "";
+        return value.isJsonPrimitive() ? value.getAsString() : value.toString();
     }
 
     public List<Order> orders() {

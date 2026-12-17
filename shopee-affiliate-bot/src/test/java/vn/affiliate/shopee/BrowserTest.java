@@ -62,6 +62,32 @@ class BrowserTest {
         }
     }
 
+    @Test void readsTheFullDashboardHeaderWhenTheApiReturnsNoOrders() throws Exception {
+        try (var pw = Playwright.create(); var browser = pw.chromium()
+                .launch(new BrowserType.LaunchOptions().setChannel("chromium"));
+             var ctx = browser.newContext()) {
+            ctx.setDefaultTimeout(3500);
+            ctx.route("**/get_conversion_report", route ->
+                route.fulfill(new Route.FulfillOptions().setContentType("application/json")
+                    .setBody("{\"code\":0,\"data\":{\"list\":null,\"total_count\":0}}")));
+            ctx.route("**/report/conversion_report", route ->
+                route.fulfill(new Route.FulfillOptions().setContentType("text/html; charset=UTF-8").setBody("""
+                    <table><thead><tr><th>Chi tiết đơn hàng</th></tr></thead></table>
+                    <table><thead><tr>
+                        <th style="visibility:hidden"><span class="ant-table-column-title">Chi tiết đơn hàng</span></th>
+                        <th><span class="ant-table-column-title">Thông tin cửa hàng</span></th>
+                        <th><span class="ant-table-column-title">Một cột mới trên Shopee</span></th>
+                        <th><span class="ant-table-column-title">Hoa hồng đơn hàng</span><i>?</i></th>
+                    </tr></thead></table>
+                    <script>fetch('/get_conversion_report')</script>
+                    """)));
+            var report = new Shopee(new Settings(Map.of("SHOPEE_REPORT_SOURCE", "api"))).collect(ctx);
+            assertTrue(report.orders().isEmpty());
+            assertEquals("\uFEFFChi tiết đơn hàng,Thông tin cửa hàng,Một cột mới trên Shopee,Hoa hồng đơn hàng\r\n",
+                report.csv());
+        }
+    }
+
     @Test void mockedDashboard() throws Exception {
         try (var pw = Playwright.create(); var browser = pw.chromium().launch(new BrowserType.LaunchOptions().setChannel("chromium")); var ctx = browser.newContext()) {
             ctx.setDefaultTimeout(3500);
@@ -72,16 +98,18 @@ class BrowserTest {
                     route.fulfill(new Route.FulfillOptions().setContentType("application/json")
                         .setBody("{\"data\":{\"list\":[{\"order_id\":\""+(more?"a":"b")+"\",\"commission\":5}],\"has_more\":"+more+"}}"));
                 } else route.fulfill(new Route.FulfillOptions().setContentType("text/html").setBody("""
-                    <a download="data.csv" href="data:text/csv,order_id,commission%0Aabc,33">Export</a>
+                    <a download="data.csv" href="data:text/csv,order_id,commission,sku%0Aabc,33,sku-original">Export</a>
                     <button onclick="fetch('/get_conversion_report?2')">Next Page</button>
                     <script>fetch('/get_conversion_report?1')</script>
                     """));
             });
             var csv = new Shopee(new Settings(Map.of())).collect(ctx);
             assertEquals("abc",csv.orders().getFirst().id());
+            assertEquals("\uFEFForder_id,commission,sku\r\nabc,33,sku-original\r\n",csv.csv());
             var api = new Shopee(new Settings(Map.of("SHOPEE_REPORT_SOURCE","api"))).collect(ctx);
             assertEquals(2,api.orders().size());
             assertEquals("b",api.orders().getLast().id());
+            assertEquals("\uFEFForder_id,commission\r\na,5\r\nb,5\r\n",api.csv());
         }
     }
 }

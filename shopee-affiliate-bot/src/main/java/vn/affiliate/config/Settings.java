@@ -8,14 +8,35 @@ import java.util.*;
 
 public record Settings(Map<String,Object> values) {
     public static Settings load() {
+        return load(Path.of("").toAbsolutePath(), System.getenv());
+    }
+
+    static Settings load(Path workingDirectory, Map<String,String> environment) {
+        Path directory = configurationDirectory(workingDirectory);
         var values = new HashMap<String,Object>();
-        Dotenv.configure().ignoreIfMissing().load().entries(Dotenv.Filter.DECLARED_IN_ENV_FILE)
-            .forEach(e -> values.put(e.getKey(), e.getValue().replaceFirst("^'(.*)'$", "$1")));
-        System.getenv().forEach((key,value) -> {
+        Dotenv.configure().directory(directory.toString()).ignoreIfMissing().load()
+            .entries(Dotenv.Filter.DECLARED_IN_ENV_FILE)
+            .forEach(entry -> values.put(entry.getKey(), entry.getValue().replaceFirst("^'(.*)'$", "$1")));
+        environment.forEach((key,value) -> {
             if (key.matches("(BOT|SHOPEE|TELEGRAM|DEFAULT|POSTGRES|ADMIN|SESSION|REPORT|SCHEDULE|DB)_.*"))
                 values.put(key, value);
         });
+
+        if (!workingDirectory.equals(directory)) {
+            var settings = new Settings(values);
+            values.put("BOT_DATA_DIR", directory.resolve(settings.get("BOT_DATA_DIR", "data")).normalize().toString());
+        }
         return new Settings(Map.copyOf(values));
+    }
+
+    private static Path configurationDirectory(Path workingDirectory) {
+        Path project = workingDirectory.resolve("shopee-affiliate-bot");
+        if (!Files.isRegularFile(workingDirectory.resolve(".env"))
+                && Files.isRegularFile(project.resolve("settings.gradle"))
+                && Files.isRegularFile(project.resolve(".env"))) {
+            return project;
+        }
+        return workingDirectory;
     }
 
     public String get(String key, String fallback) {

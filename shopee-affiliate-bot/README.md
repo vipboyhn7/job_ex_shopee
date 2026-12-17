@@ -20,7 +20,7 @@ Mở [trang quản trị](http://127.0.0.1:8080) và đăng nhập bằng tài k
 
 ### Dùng Chromium trên Mac với bot Docker
 
-Trên Mac, `./login.sh` mặc định dùng JDK 25 và Chromium cục bộ. Nếu muốn bot Docker trên cùng máy lấy báo cáo bằng Chromium của macOS, chạy `./install-mac-worker.sh` sau khi lưu phiên. Worker được khởi động tự động khi bạn đăng nhập macOS.
+Trên Mac, `./login.sh` mặc định dùng JDK 25 và Chromium cục bộ. Nếu đã cài Google Chrome trên macOS, đặt `SHOPEE_MAC_BROWSER_CHANNEL=chrome` trong `.env` để dùng bản đó. Docker tiếp tục dùng Chromium đi kèm Playwright. Nếu muốn bot Docker trên cùng máy lấy báo cáo bằng Chromium của macOS, chạy `./install-mac-worker.sh` sau khi lưu phiên. Worker được khởi động tự động khi bạn đăng nhập macOS.
 
 Script tạo `.env.mac-worker` riêng cho thông tin kết nối nội bộ. Áp dụng bằng `docker compose up -d --no-build bot` với image có hỗ trợ worker và `.env` đã được tạo bằng `./setup.sh`. Khi phiên Shopee cần xác minh lại, `./login.sh` cập nhật phiên cho worker. Khi đổi bộ lọc Shopee trong `.env`, chạy lại `./install-mac-worker.sh` để đồng bộ cấu hình sang Mac.
 
@@ -28,7 +28,7 @@ Script tạo `.env.mac-worker` riêng cho thông tin kết nối nội bộ. Áp
 
 Mở **Kênh thông báo** trên trang quản trị để lưu token và ID người nhận, rồi bật từng kênh. Telegram và Zalo gửi tóm tắt cùng tệp báo cáo. Messenger gửi tóm tắt từ Facebook Page trong cửa sổ tương tác do Meta cho phép. Cấu hình Telegram từ `.env` được dùng cho đến khi lưu Telegram trên giao diện.
 
-**Chạy ngay** hiện trạng thái xuất báo cáo trong lúc xử lý. Tùy chọn **Tự tải báo cáo khi xong** được bật sẵn và dùng được khi có kênh thông báo. Nếu xuất cả hai định dạng, trình duyệt tự tải CSV và cả hai có liên kết trong lịch sử. Lịch sử cũng hiển thị thông báo đã gửi, đang chờ hoặc sẽ thử lại.
+**Chạy ngay** hiện trạng thái xuất báo cáo trong lúc xử lý. Tùy chọn **Tự tải báo cáo khi xong** được bật sẵn và dùng được khi có kênh thông báo. Nếu xuất cả hai định dạng, trình duyệt tự tải CSV và cả hai có liên kết trong lịch sử. Lịch sử cũng hiển thị thông báo đã gửi, đang chờ hoặc sẽ thử lại. Nếu Shopee trả 0 đơn, giao diện vẫn cho tải báo cáo. CSV giữ tiêu đề gốc khi Shopee có cung cấp. Nếu API không trả đơn, CSV lấy tiêu đề trực tiếp từ bảng báo cáo trên Shopee. Khi bảng không hiển thị, bot dùng 7 tiêu đề dự phòng tương ứng giao diện Shopee hiện tại. Tin tóm tắt ghi kỳ báo cáo và số đơn. Zalo và Telegram gửi kèm tệp nếu đã bật.
 
 PostgreSQL lưu token đã mã hóa bằng AES-GCM với khóa dẫn xuất từ `SESSION_ENCRYPTION_KEY` trên máy chạy bot. Giữ khóa khi phục hồi DB. Khi nhập token từ máy khác, truy cập qua HTTPS hoặc SSH tunnel. Khi nền tảng nhận tin nhưng phản hồi bị mất, lần gửi lại có thể tạo tin trùng.
 
@@ -36,6 +36,17 @@ Docker chỉ công bố web tại 127.0.0.1 và PostgreSQL tại 127.0.0.1:5438.
 
 ```sh
 docker compose exec -T bot sh -c 'umask 077; cat > /app/data/session.enc.new && mv /app/data/session.enc.new /app/data/session.enc' < data/session.enc
+```
+
+## Xem log của bot
+
+- Đăng nhập Shopee qua `./login.sh` hiển thị bước đang thực hiện và kết quả ngay trong terminal.
+- Log bot Docker ghi nguồn báo cáo, kỳ báo cáo, số đơn, tệp đã tạo, kết quả gửi từng kênh và thời điểm thử lại. Dùng `runId` để đối chiếu cùng một lượt chạy.
+- Mac worker ghi các bước lấy báo cáo vào `worker.log`. Khi dùng cùng phiên bản với bot Docker, log hai nơi có cùng `runId`.
+
+```sh
+docker compose logs -f --tail=100 bot
+tail -n 100 -F "$HOME/Library/Application Support/shopee-affiliate-bot/worker/worker.log"
 ```
 
 ## Đặt giờ chạy
@@ -112,4 +123,4 @@ Nếu tệp SQLite nằm trong volume Docker cũ, dùng `docker compose run --rm
 | `SHOPEE_API_ROWS_PATH` | Đường dẫn JSON đến danh sách. Cấu hình `SHOPEE_API_HAS_MORE_PATH`, `SHOPEE_API_TOTAL_PAGES_PATH`, `SHOPEE_NEXT_SELECTOR` khi cần. Chỉ đặt `SHOPEE_API_SINGLE_PAGE=true` khi đã xác nhận phản hồi chứa toàn bộ kỳ. |
 | `SHOPEE_FIELD_MAP` | JSON bổ sung tên cột cho `orderId`, `status`, `orderedAt`, `orderCommission`, `lineCommission`. |
 | `SHOPEE_EXPORT_NUMBER_LOCALE` | `auto`, `vi-VN` hoặc `en-US`. Với API, chỉnh `SHOPEE_API_AMOUNT_DIVISOR` theo đơn vị nguồn. |
-| `REPORT_FORMAT` | `csv`, `xlsx` hoặc `both`. Tệp nằm ở `data/reports/`. Khi nhập CSV vào Excel, đặt mã đơn là văn bản để giữ đủ chữ số. |
+| `REPORT_FORMAT` | `csv`, `xlsx` hoặc `both`. CSV giữ tên và thứ tự cột cùng các dòng trong báo cáo Shopee. Khi dùng API, CSV dùng tên trường của API và giữ dữ liệu lồng nhau dưới dạng JSON trong ô. Tệp nằm ở `data/reports/`. Khi nhập CSV vào Excel, đặt mã đơn là văn bản để giữ đủ chữ số. |

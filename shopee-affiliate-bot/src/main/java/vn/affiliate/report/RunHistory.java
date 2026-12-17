@@ -12,7 +12,11 @@ import vn.affiliate.persistence.repository.RunRepository;
 public class RunHistory {
     public record Cursor(long startedAt, String id) {}
     public record Entry(Cursor cursor, String scheduleName, String status, Integer orderCount, Integer newOrderCount,
-                 String error, List<String> links, DeliveryProgress delivery) {}
+                 String error, List<String> links, DeliveryProgress delivery) {
+        public boolean emptyReport() {
+            return status.equals("succeeded") && Integer.valueOf(0).equals(orderCount);
+        }
+    }
     public record Page(List<Entry> entries, Cursor next) {}
     public record DeliveryProgress(long sent, long pending, long retry) {
         public boolean hasNotifications() { return sent > 0 || pending > 0; }

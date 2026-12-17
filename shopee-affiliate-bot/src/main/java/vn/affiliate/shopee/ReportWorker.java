@@ -9,6 +9,8 @@ import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -22,10 +24,14 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.*;
+import java.util.regex.Pattern;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
+@Slf4j
 public final class ReportWorker {
     private static final String PATH = "/report";
+    private static final String RUN_HEADER = "X-Report-Run-Id";
+    private static final Pattern RUN_ID = Pattern.compile("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}");
     private static final String CONFIG_FILE = "worker.json";
     private static final String TOKEN = "BOT_REPORT_WORKER_TOKEN";
     private static final Gson JSON = new Gson();
@@ -47,15 +53,19 @@ public final class ReportWorker {
             .header("Authorization", "Bearer " + token(config))
             .header("Content-Type", "application/json")
             .timeout(Duration.ofSeconds(timeout(config)))
-            .POST(body).build();
+            .POST(body);
+        String runId = MDC.get("runId");
+        if (runId != null && RUN_ID.matcher(runId).matches()) request.header(RUN_HEADER, runId);
         HttpResponse<String> response;
         try {
-            response = HTTP.send(request,HttpResponse.BodyHandlers.ofString(UTF_8));
+            response = HTTP.send(request.build(),HttpResponse.BodyHandlers.ofString(UTF_8));
         } catch (HttpTimeoutException e) {
             throw new IllegalStateException("Mac quá thời gian lấy báo cáo.");
         } catch (IOException e) {
             throw new IllegalStateException("Không kết nối được worker trên Mac. Kiểm tra phiên đăng nhập macOS và worker.");
         }
+        if (response.statusCode() != 200)
+            log.warn("Mac worker từ chối hoặc lỗi khi lấy báo cáo runId={} http={}", runId, response.statusCode());
         switch (response.statusCode()) {
             case 400 -> throw new IllegalArgumentException("Worker Mac từ chối kỳ báo cáo. Kiểm tra ngày đã chọn.");
             case 401 -> throw new IllegalStateException("Worker trên Mac từ chối khóa kết nối.");
@@ -97,7 +107,7 @@ public final class ReportWorker {
         var shopee = new Shopee(config);
         start(config.number("BOT_REPORT_WORKER_PORT",17832,1024,65535),token(config),timeout(config),config.zone(),
             period -> shopee.fetch(false,period));
-        System.out.println("Worker Chromium trên Mac đã sẵn sàng.");
+        log.info("Worker Chromium trên Mac đã sẵn sàng.");
     }
 
     @FunctionalInterface
@@ -138,23 +148,36 @@ public final class ReportWorker {
                     exchange.sendResponseHeaders(503,-1);
                     return;
                 }
-                collect(exchange,timeout,() -> collector.fetch(period),available);
+                String requestedId = exchange.getRequestHeaders().getFirst(RUN_HEADER);
+                String runId = requestedId != null && RUN_ID.matcher(requestedId).matches() ? requestedId : null;
+                log.info("Mac worker nhận yêu cầu báo cáo runId={} kỳ={}", runId,
+                    period == null ? "mặc định" : period.label());
+                collect(exchange,timeout,() -> collector.fetch(period),available,runId);
             }
         });
         server.start();
         return server;
     }
 
-    private static void collect(HttpExchange exchange, int timeout, Callable<Report> collector, Semaphore available) throws IOException {
-        var task = new FutureTask<>(collector);
+    private static void collect(HttpExchange exchange, int timeout, Callable<Report> collector,
+                                Semaphore available, String runId) throws IOException {
+        var task = new FutureTask<>(() -> {
+            try (var ignored = MDC.putCloseable("runId", runId)) {
+                return collector.call();
+            }
+        });
         Thread.startVirtualThread(() -> {
             try { task.run(); }
             finally { available.release(); }
         });
         byte[] result;
         try {
-            result = JSON.toJson(task.get(timeout,TimeUnit.SECONDS)).getBytes(UTF_8);
+            var report = task.get(timeout,TimeUnit.SECONDS);
+            result = JSON.toJson(report).getBytes(UTF_8);
+            log.info("Mac worker đã lấy báo cáo runId={} nguồn={} sốĐơn={}",
+                runId, report.source(), report.orders().size());
         } catch (TimeoutException e) {
+            log.warn("Mac worker lấy báo cáo quá thời gian runId={} timeoutGiây={}", runId, timeout);
             exchange.sendResponseHeaders(504,-1);
             return;
         } catch (InterruptedException e) {
@@ -162,7 +185,7 @@ public final class ReportWorker {
             return;
         } catch (ExecutionException e) {
             var cause = e.getCause();
-            System.err.println("Worker Mac: " + cause.getClass().getSimpleName());
+            log.warn("Mac worker lấy báo cáo thất bại runId={} lỗi={}", runId, cause.getClass().getSimpleName());
             exchange.sendResponseHeaders(cause instanceof ReportLoginRequired ? 409 : 502,-1);
             return;
         } finally {

@@ -63,6 +63,7 @@ public class Planner implements ApplicationRunner {
                 jobs.put(schedule,plan(schedule));
             }
             if (reports.ready()) start(schedule.name(),tick.toEpochMilli(),schedule.periodAt(tick,c.zone()));
+            else log.warn("Bỏ qua lịch báo cáo lịch={}. Chưa có phiên Shopee sẵn sàng.", schedule.name());
         },tick.plusMillis(delay));
     }
     public boolean busy() { return activeRun.get() != null; }
@@ -76,7 +77,7 @@ public class Planner implements ApplicationRunner {
         try {
             timer.execute(() -> {
                 try { reports.run(id, name, tick, period); }
-                catch (Exception ex) { log.warn("Lỗi khi chạy báo cáo ({})",ex.getClass().getSimpleName()); }
+                catch (Exception ex) { log.warn("Không hoàn tất lượt báo cáo runId={} lỗi={}", id, ex.getClass().getSimpleName()); }
                 finally { activeRun.compareAndSet(id, null); }
             });
             return id;

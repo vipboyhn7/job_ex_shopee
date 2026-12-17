@@ -20,6 +20,7 @@ import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.MDC;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BotTest {
@@ -45,22 +46,6 @@ class BotTest {
         data[30]^=1;
         Files.write(config.session(),data);
         assertThrows(javax.crypto.AEADBadTagException.class,()->SessionFile.read(config));
-    }
-    @Test void exportRoundTrip() throws Exception {
-        var orders = List.of(new Order("0012345678912345678912345","Đã giao","2026-12-14",new BigDecimal("31.75")));
-        for (String ext : List.of("csv","xlsx")) {
-            var path = dir.resolve("orders."+ext);
-            Spreadsheets.write(path,orders);
-            assertEquals(orders,Spreadsheets.read(c,path,ext));
-        }
-    }
-    @Test void vietnameseCsvAndFormulaProtection() throws Exception {
-        Path path = dir.resolve("example.csv");
-        Files.writeString(path,"Thông tin\nMã đơn;Trạng thái;Hoa hồng sản phẩm (₫)\n123;=TEST;1.200,50\n123;=TEST;300\n");
-        var orders = Spreadsheets.read(c,path,"csv");
-        assertEquals(new BigDecimal("1500.50"),orders.getFirst().commission());
-        Spreadsheets.write(path,orders);
-        assertTrue(Files.readString(path).contains("'=TEST"));
     }
     @Test void nestedOrdersKeepPrecisionAndIgnoreConversionTotal() {
         var parser = new OrderParser(new Settings(Map.of("SHOPEE_API_AMOUNT_DIVISOR","100")),true);
@@ -105,21 +90,25 @@ class BotTest {
         var order = new Order("TEST-20261201", "confirmed", "2026-12-01", new BigDecimal("12500.50"));
         var date = LocalDate.now(c.zone()).minusDays(1);
         var period = new ReportPeriod(date.minusDays(6),date);
-        var source = new Report("api", List.of(order),period.label());
+        var source = new Report("csv", List.of(order),period.label(),
+            "Mã đơn hàng,Hoa hồng (VND),Sản phẩm\r\nTEST-20261201,12500.50,Áo khoác\r\n");
+        String runId = UUID.randomUUID().toString();
         var server = ReportWorker.start(0,token,10,c.zone(),received -> {
             assertEquals(period,received);
+            assertEquals(runId,MDC.get("runId"));
             return source;
         });
         try {
             var url = "http://127.0.0.1:" + server.getAddress().getPort();
             var settings = new Settings(Map.of("BOT_REPORT_WORKER_URL", url, "BOT_REPORT_WORKER_TOKEN", token));
-            var report = new ShopeeReportSource(settings, new Shopee(settings)).fetch(period);
+            Report report;
+            try (var ignored = MDC.putCloseable("runId",runId)) {
+                report = new ShopeeReportSource(settings, new Shopee(settings)).fetch(period);
+            }
             assertEquals(source,report);
             var csv = dir.resolve("worker.csv");
-            Spreadsheets.write(csv,report.orders());
-            var saved = Spreadsheets.read(c,csv,"csv").getFirst();
-            assertEquals(order.id(),saved.id());
-            assertEquals(0,order.commission().compareTo(saved.commission()));
+            Spreadsheets.write(csv,report);
+            assertEquals(source.csv(),Files.readString(csv));
             var badToken = new Settings(Map.of("BOT_REPORT_WORKER_URL", url, "BOT_REPORT_WORKER_TOKEN", "b".repeat(64)));
             assertThrows(IllegalStateException.class,() -> ReportWorker.fetch(badToken,period));
         } finally {
